@@ -12,5 +12,15 @@
   "entries": 76443,
   "aliases": 31557,
   "withExamples": 16646,
-  "withPhrases": 8328
+  "withPhrases": 8328,
+  "tagCounts": {
+    "zk": 1555,
+    "gk": 3583,
+    "cet4": 3814,
+    "cet6": 5370,
+    "ky": 4787,
+    "toefl": 6958,
+    "gre": 7485,
+    "ielts": 4974
+  }
 }

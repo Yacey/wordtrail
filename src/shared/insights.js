@@ -4,11 +4,46 @@
   const list = (v, max, fn) => Array.isArray(v) ? v.slice(0, max).filter(x => x && typeof x === "object").map(fn) : [];
   const url = v => { try { const u = new URL(v); return ["https:", "http:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
   const POS = { n: "名词", noun: "名词", v: "动词", verb: "动词", vt: "及物动词", vi: "不及物动词", adj: "形容词", a: "形容词", adjective: "形容词", s: "形容词", adv: "副词", adverb: "副词", prep: "介词", preposition: "介词", pron: "代词", pronoun: "代词", conj: "连词", conjunction: "连词", det: "限定词", determiner: "限定词", int: "感叹词", interjection: "感叹词", num: "数词", numeral: "数词", art: "冠词", aux: "助动词" };
-  function partOfSpeech(value) { const key = text(value, 40).toLowerCase().replace(/\.$/, ""); return POS[key] || text(value, 40); }
+  const POS_CODES = { 名词: "n.", 动词: "v.", 及物动词: "vt.", 不及物动词: "vi.", 形容词: "adj.", 副词: "adv.", 介词: "prep.", 代词: "pron.", 连词: "conj.", 限定词: "det.", 感叹词: "interj.", 数词: "num.", 冠词: "art.", 助动词: "aux." };
+  const TAGS = { ky: "考研", ielts: "雅思", toefl: "托福", cet4: "四级", cet6: "六级", gre: "GRE", gk: "高考", zk: "中考" };
+  function partOfSpeech(value) { const key = text(value, 40).toLowerCase().replace(/\.$/, ""); return key === "interj" ? "感叹词" : POS[key] || text(value, 40); }
+  function partOfSpeechLabel(value) { const label = partOfSpeech(value); return POS_CODES[label] ? `${POS_CODES[label]} ${label}` : label; }
+  function phoneticLabel(value) {
+    const phonetic = text(value, 150).replace(/^[\s/|｜\[\]［］]+|[\s/|｜\[\]［］]+$/g, "");
+    return phonetic ? `/${phonetic}/` : "";
+  }
+  function cleanTags(value) {
+    if (!Array.isArray(value)) return [];
+    const codes = [...new Set(value.map(t => typeof t === "string" ? t : t?.code).filter(code => Object.hasOwn(TAGS, code)))];
+    const priority = Object.keys(TAGS);
+    return codes.sort((a, b) => priority.indexOf(a) - priority.indexOf(b)).map(code => ({ code, label: TAGS[code], source: "ECDICT 参考词表" }));
+  }
+  function dictionaryLinks(value) {
+    const term = encodeURIComponent(text(value, 80));
+    return [
+      { name: "牛津", fullName: "Oxford Learner's Dictionaries", url: `https://www.oxfordlearnersdictionaries.com/search/english/direct/?q=${term}` },
+      { name: "剑桥", fullName: "Cambridge Dictionary", url: `https://dictionary.cambridge.org/dictionary/english/${term}` },
+      { name: "柯林斯", fullName: "Collins Dictionary", url: `https://www.collinsdictionary.com/dictionary/english/${term}` },
+      { name: "韦氏", fullName: "Merriam-Webster", url: `https://www.merriam-webster.com/dictionary/${term}` }
+    ];
+  }
+  function verbPatterns(value) {
+    if (!value?.meanings?.some(m => /^(v\.|vt\.|vi\.)/.test(partOfSpeechLabel(m.partOfSpeech)))) return [];
+    const find = label => value.forms?.find(f => f.label === label)?.text;
+    const patterns = [];
+    const participle = find("现在分词"), past = find("过去式"), perfect = find("过去分词"), third = find("第三人称单数");
+    if (third) patterns.push({ label: "第三人称单数", text: `he / she / it + ${third}` });
+    if (past) patterns.push({ label: "一般过去时", text: past });
+    if (participle) patterns.push({ label: "进行时", text: `be + ${participle}` }, { label: "动名词形式", text: participle });
+    if (perfect) patterns.push({ label: "完成时", text: `have / has / had + ${perfect}` });
+    if (perfect && value.meanings.some(m => partOfSpeech(m.partOfSpeech) === "及物动词")) patterns.push({ label: "被动结构", text: `be + ${perfect}` });
+    return patterns;
+  }
   function clean(value) {
     if (!value || typeof value !== "object") return null;
     return {
       lemma: text(value.lemma, 80), phonetic: text(value.phonetic, 150),
+      tags: cleanTags(value.tags),
       meaning: text(value.meaning, 1000),
       meanings: list(value.meanings, 12, m => ({ partOfSpeech: partOfSpeech(m.partOfSpeech), meaning: text(m.meaning), definition: text(m.definition) })),
       forms: list(value.forms, 12, f => ({ label: text(f.label, 40), text: text(f.text, 100) })).filter(f => f.text),
@@ -26,6 +61,7 @@
     const result = { ...base, lemma: extra.lemma || base.lemma, phonetic: extra.phonetic || base.phonetic, meaning: extra.meaning || base.meaning,
       meanings: unique(base.meanings, extra.meanings, m => JSON.stringify(m), 12),
       forms: extra.forms.length ? extra.forms : base.forms,
+      tags: cleanTags([...base.tags, ...extra.tags]),
       examples: unique(base.examples, extra.examples, x => x.text.toLowerCase(), 6),
       phrases: unique(base.phrases, extra.phrases, x => x.text.toLowerCase(), 10),
       synonyms: [...new Set([...base.synonyms, ...extra.synonyms])].slice(0, 10),
@@ -34,6 +70,6 @@
     result.status = result.meaning ? "ready" : result.meanings.length ? "partial" : "unavailable";
     return result;
   }
-  root.WordTrailInsights = { clean, merge, partOfSpeech };
+  root.WordTrailInsights = { clean, merge, partOfSpeech, partOfSpeechLabel, phoneticLabel, cleanTags, dictionaryLinks, verbPatterns };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WordTrailInsights;
 })(globalThis);

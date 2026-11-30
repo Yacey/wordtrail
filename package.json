@@ -5,7 +5,7 @@
   "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/core.test.cjs tests/connection.test.mjs tests/dictionary.test.cjs tests/background-insights.test.cjs",
+    "test": "node --test tests/core.test.cjs tests/connection.test.mjs tests/dictionary.test.cjs tests/background-insights.test.cjs tests/lookup-presentation.test.cjs",
     "check": "node scripts/check.mjs",
     "test:browser": "node scripts/smoke.mjs",
     "test:startup": "node scripts/startup-smoke.mjs",
@@ -14,7 +14,8 @@
     "lint:commit": "commitlint",
     "lint:commits": "commitlint --from origin/dev --to HEAD --verbose",
     "test:git": "node --test tests/git-workflow.test.mjs",
-    "test:insights": "node scripts/insights-smoke.mjs"
+    "test:insights": "node scripts/insights-smoke.mjs",
+    "test:hover": "node scripts/hover-smoke.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "5.6.205"

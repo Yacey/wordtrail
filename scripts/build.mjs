@@ -18,7 +18,7 @@ const manifest = {
   action: { default_popup: "popup.html", default_title: "拾词 · 今天也记住一点", default_icon: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" } },
   icons: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   options_ui: { page: "app.html#settings", open_in_tab: true },
-  content_scripts: [{ matches: ["http://*/*", "https://*/*", "file:///*"], js: ["shared/capture.js", "content.js"], run_at: "document_idle", all_frames: true }],
+  content_scripts: [{ matches: ["http://*/*", "https://*/*", "file:///*"], js: ["shared/insights.js", "shared/capture.js", "content.js"], run_at: "document_idle", all_frames: true }],
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'" }
 };
 function crc32(buffer) { let crc = 0xffffffff; for (const byte of buffer) { crc ^= byte; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); } return (crc ^ 0xffffffff) >>> 0; }
