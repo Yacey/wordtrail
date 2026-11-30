@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾词 · 把遇见的词，留在记忆里</title><link rel="icon" href="icons/icon32.png"><link rel="stylesheet" href="styles.css"></head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#review"><span class="brand-mark">w<span>·</span></span><span>拾词<small>WORDTRAIL</small></span></a>
+    <p class="nav-caption">你的单词，慢慢记住</p>
+    <nav aria-label="主导航"><a href="#review" data-nav="review"><span>◷</span> 今日复习 <b id="nav-due">0</b></a><a href="#library" data-nav="library"><span>▤</span> 我的单词本</a><a href="pdf.html" target="_blank" rel="noopener"><span>▧</span> PDF 阅读器 <i>↗</i></a><a href="#settings" data-nav="settings"><span>⚙</span> 复习与设置</a></nav>
+    <div class="sidebar-note"><span class="little-leaf">❧</span><p>记忆不是一次用力，<br>而是恰好再次遇见。</p><small>网页与 PDF · 随读随拾</small></div>
+    <div class="local-note"><span class="status-dot"></span> 数据保存在本浏览器</div>
+  </aside>
+  <main id="main"><div class="loading">正在打开你的单词本…</div></main>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="word-dialog"><form id="word-form"><div class="dialog-top"><div><p class="eyebrow">WORD DETAILS</p><h2 id="dialog-title">收藏一个新词</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><label>单词 / 短语<input id="word-text" required maxlength="80" placeholder="例如 serendipity" autocomplete="off"></label><label>释义 / 记忆提示<textarea id="word-meaning" maxlength="1000" rows="2" placeholder="写下你理解的意思，也可以稍后补充"></textarea></label><label>自己的联想<textarea id="word-note" maxlength="4000" rows="2" placeholder="助记、用法或自己的例句"></textarea></label><div id="word-sources"></div><p class="form-error" id="word-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button ghost" data-close>取消</button><button class="button primary" type="submit">保存单词</button></div></form></dialog>
+  <dialog id="delete-dialog"><form method="dialog"><h2>移除这个单词？</h2><p>它的语境和复习记录也会一起移除。</p><div class="dialog-actions"><button class="button ghost" value="cancel">保留</button><button class="button danger" value="delete">确认移除</button></div></form></dialog>
+  <input id="import-file" type="file" accept="application/json,.json" hidden>
+  <script type="module" src="app.mjs"></script>
+</body></html>

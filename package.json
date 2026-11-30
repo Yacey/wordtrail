@@ -1,0 +1,17 @@
+{
+  "name": "wordtrail-extension",
+  "version": "1.0.1",
+  "private": true,
+  "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/core.test.cjs tests/connection.test.mjs",
+    "check": "node scripts/check.mjs",
+    "test:browser": "node scripts/smoke.mjs",
+    "test:startup": "node scripts/startup-smoke.mjs",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "dependencies": { "pdfjs-dist": "5.6.205" },
+  "devDependencies": { "playwright": "1.62.1", "pdf-lib": "1.17.1" },
+  "engines": { "node": ">=22.13.0" }
+}
