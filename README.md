@@ -92,6 +92,15 @@
 
 需要 Node.js 22.13+。
 
+日常开发从 `dev` 创建 `feature/*`、`fix/*` 等任务分支，通过 PR 合回 `dev`；`main` 用于稳定发布。提交说明使用阿里巴巴官方 `commitlint-config-ali`，完整流程和示例见 [开发与 Git 规约](CONTRIBUTING.md)。首次在当前工作副本开发时，请启用本地提交检查：
+
+```sh
+npm ci --ignore-scripts
+npm run setup:git
+```
+
+业务变更验证：
+
 ```sh
 npm ci --ignore-scripts
 npm test
