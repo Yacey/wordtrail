@@ -1,3 +1,4 @@
+import "./insights.js";
 import "./core.js";
 import { createSender } from "./connection.mjs";
 export const Core = globalThis.WordTrail;
