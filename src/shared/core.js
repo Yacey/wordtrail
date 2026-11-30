@@ -1,6 +1,7 @@
 /* Shared, deterministic data rules. No browser or network dependency. */
 (function (root) {
   "use strict";
+  const Insights = root.WordTrailInsights || (typeof require === "function" ? require("./insights.js") : null);
   const DAY = 86400000;
   const DEFAULT_SETTINGS = Object.freeze({
     schedule: [1, 2, 4, 7, 15, 30], maintenanceDays: 30,
@@ -86,6 +87,7 @@
     const reviews = Array.isArray(raw.reviews) ? raw.reviews.filter(r => r && Number.isFinite(r.at) && r.at >= 0 && r.at <= 8640000000000000 && ["again", "hard", "good"].includes(r.grade)).slice(-100).map(r => ({ at: r.at, grade: r.grade })) : [];
     const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
     return { id, ...term, meaning: trim(raw.meaning), note: trim(raw.note, 4000),
+      meaningSource: raw.meaningSource === "auto" ? "auto" : "manual", insights: Insights.clean(raw.insights),
       createdAt: raw.createdAt, updatedAt: raw.updatedAt, dueAt: raw.dueAt,
       stage: Math.min(raw.stage, settings.schedule.length), version: count(raw.version) + 1,
       lastReviewedAt: reviews.length ? reviews[reviews.length - 1].at : null,
@@ -117,6 +119,7 @@
         } else {
           if (state.words.length >= 10000) throw new Error("单词本已达到 10,000 个词，请先导出整理。");
           const word = { id: idFactory(), ...term, meaning: trim(action.meaning), note: trim(action.note, 4000),
+            meaningSource: action.meaning && action.meaningSource !== "auto" ? "manual" : "auto", insights: null,
             createdAt: now, updatedAt: now, version: 1, dueAt: now, stage: 0, lastReviewedAt: null,
             reviewCount: 0, lapses: 0, reviews: [], sources: mergeSources([], [source]) };
           state.words.unshift(word); result = { word, duplicate: false };
@@ -126,7 +129,19 @@
       case "UPDATE_WORD": {
         const w = state.words[index()];
         if (action.expectedVersion != null && w.version !== action.expectedVersion) throw new Error("这个单词刚在其他页面更新，请刷新后再编辑。");
+        if (trim(action.meaning) !== w.meaning) w.meaningSource = "manual";
         w.meaning = trim(action.meaning); w.note = trim(action.note, 4000); w.updatedAt = now; w.version++;
+        result = { word: w }; break;
+      }
+      case "APPLY_INSIGHTS": {
+        const i = state.words.findIndex(w => w.id === action.id);
+        if (i < 0) return { state: current, result: { deleted: true } };
+        const w = state.words[i], insights = Insights.clean(action.insights);
+        if (!insights) throw new Error("词典返回的数据格式无效。");
+        w.insights = { ...Insights.merge(w.insights, insights), message: insights.message, fetchedAt: insights.fetchedAt };
+        // A dictionary result must never overwrite a learner's own correction.
+        if (insights.meaning && (!w.meaning || w.meaningSource === "auto")) { w.meaning = insights.meaning; w.meaningSource = "auto"; }
+        w.updatedAt = now; w.version++;
         result = { word: w }; break;
       }
       case "DELETE_WORD": state.words.splice(index(), 1); break;

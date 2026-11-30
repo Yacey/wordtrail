@@ -1,11 +1,11 @@
 {
   "name": "wordtrail-extension",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/core.test.cjs tests/connection.test.mjs",
+    "test": "node --test tests/core.test.cjs tests/connection.test.mjs tests/dictionary.test.cjs tests/background-insights.test.cjs",
     "check": "node scripts/check.mjs",
     "test:browser": "node scripts/smoke.mjs",
     "test:startup": "node scripts/startup-smoke.mjs",
@@ -13,7 +13,8 @@
     "setup:git": "node scripts/setup-git-hooks.mjs",
     "lint:commit": "commitlint",
     "lint:commits": "commitlint --from origin/dev --to HEAD --verbose",
-    "test:git": "node --test tests/git-workflow.test.mjs"
+    "test:git": "node --test tests/git-workflow.test.mjs",
+    "test:insights": "node scripts/insights-smoke.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "5.6.205"

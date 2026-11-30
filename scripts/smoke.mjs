@@ -17,8 +17,6 @@ for (const sentence of ["A little serendipity can change our day.", "A little re
   p.drawText("Keep reading and keep learning.", { x: 45, y: 620, font, size: 16 });
 }
 const pdfBytes = Buffer.from(await doc.save());
-await fs.mkdir(path.join(root, "examples"), { recursive: true });
-await fs.writeFile(path.join(root, "examples/reading-sample.pdf"), pdfBytes);
 const fixture = `<!doctype html><html><head><title>A quiet discovery</title></head><body style="font:20px/2 Georgia;padding:60px"><h1>A quiet discovery</h1><p>Reading broadens our horizons. A little <strong>serendipity</strong> made the journey unforgettable. Every encounter matters.</p><p>We tried the word yesterday. The <em>word</em> appears here in a different context.</p><input value="private text"></body></html>`;
 const server = http.createServer((req, res) => {
   res.setHeader("Content-Type", req.url === "/book.pdf" ? "application/pdf" : "text/html;charset=utf-8");
@@ -59,7 +57,7 @@ try {
     await page.locator("#wordtrail-capture").waitFor();
   }
   await selectWord(page, "strong", "serendipity");
-  await page.locator("#wordtrail-capture").getByLabel("释义").fill("不期而遇的美好");
+  await page.locator("#wordtrail-capture .translation").waitFor();
   await page.locator("#wordtrail-capture").getByRole("button", { name: "＋ 收藏到拾词" }).click();
   await page.locator("#wordtrail-capture").getByText("✓ 已收藏").waitFor();
   const app = await context.newPage(); await app.goto(ext + "/app.html#review");
@@ -67,6 +65,7 @@ try {
   async function state() { return app.evaluate(async () => (await chrome.runtime.sendMessage({ channel: "wordtrail", type: "GET_STATE" })).data); }
   let data = await state(), word = data.words[0];
   assert.equal(word.text, "serendipity"); assert.equal(word.sources[0].context, "A little serendipity made the journey unforgettable.");
+  assert.ok(word.meaning); assert.ok(word.insights.meanings.some(m => m.partOfSpeech === "名词"));
   assert.equal(word.sources[0].url, base + "/story"); record("网页划词保留完整句子、嵌套文字、页面标题与链接");
   await app.locator("#reveal").click(); await app.locator('[data-grade="good"]').click();
   await app.getByText("这一轮，记住了。").waitFor();
@@ -90,18 +89,18 @@ try {
   const textSpan = pdfPage.locator("#pdf-text span").filter({ hasText: "resilience" });
   await textSpan.waitFor(); await textSpan.evaluate(el => el.id = "target-pdf-sentence");
   await selectWord(pdfPage, "#target-pdf-sentence", "resilience");
-  await pdfPage.locator("#wordtrail-capture").getByLabel("释义").fill("韧性；恢复力");
+  await pdfPage.locator("#wordtrail-capture .translation").waitFor();
   await pdfPage.locator("#wordtrail-capture").getByRole("button", { name: "＋ 收藏到拾词" }).click();
   await pdfPage.locator("#wordtrail-capture").getByText("✓ 已收藏").waitFor();
   data = await state(); const pdfWord = data.words.find(w => w.key === "resilience");
   assert.equal(pdfWord.sources[0].kind, "pdf"); assert.equal(pdfWord.sources[0].title, "reading-sample.pdf");
+  assert.ok(pdfWord.meaning.includes("恢复力")); assert.ok(pdfWord.insights.examples.length); assert.ok(pdfWord.insights.phrases.length);
   assert.equal(pdfWord.sources[0].page, 2); assert.equal(pdfWord.sources[0].context, "A little resilience helps us learn every day.");
   await pdfPage.screenshot({ path: path.join(out, "pdf-selection.png"), fullPage: true });
   record("本地两页 PDF 实际渲染、文字选择、文件名/页码/完整句子收藏");
   await app.reload(); await app.locator(".review-word").waitFor();
   await app.screenshot({ path: path.join(out, "review.png"), fullPage: true });
-  await fs.mkdir(path.join(root, "docs"), { recursive: true }); await app.screenshot({ path: path.join(root, "docs/review.png"), fullPage: true });
-  await app.locator('[data-nav="library"]').click(); await app.locator("#search").fill("韧性");
+  await app.locator('[data-nav="library"]').click(); await app.locator("#search").fill("resilience");
   assert.equal(await app.locator(".word-row").count(), 1);
   await app.locator("[data-edit]").click(); await app.locator(".source-detail summary").click();
   assert.ok((await app.locator("#word-sources").textContent()).includes("reading-sample.pdf · 第 2 页"));
@@ -116,6 +115,7 @@ try {
   await app.getByText("导入完成：新增 3 个，合并 0 个词。").waitFor();
   data = await state(); assert.equal(data.words.length, 3); assert.equal(data.words.find(w => w.key === "serendipity").stage, 1);
   assert.equal(data.words.find(w => w.key === "resilience").note, "Keep going, one day at a time.");
+  assert.ok(data.words.find(w => w.key === "resilience").insights.examples.length);
   record("JSON 下载、清空隔离测试数据后完整恢复来源/原句/进度/笔记");
   await app.locator("#selection-enabled").uncheck(); await app.locator('#settings-form button[type="submit"]').click();
   await app.getByText("复习节奏已保存。").waitFor();

@@ -60,8 +60,8 @@ for (const browser of ["chromium", "firefox"]) {
   config.name += browser === "chromium" ? "（Chrome / Edge 版）" : "（Firefox 版）";
   if (browser === "chromium") { config.background = { service_worker: "background.js" }; config.minimum_chrome_version = "130"; }
   else {
-    config.background = { scripts: ["shared/core.js", "background.js"] };
-    config.browser_specific_settings = { gecko: { id: "wordtrail@yacey.local", strict_min_version: "142.0", data_collection_permissions: { required: ["none"] } } };
+    config.background = { scripts: ["shared/insights.js", "shared/core.js", "shared/dictionary.js", "background.js"] };
+    config.browser_specific_settings = { gecko: { id: "wordtrail@yacey.local", strict_min_version: "142.0", data_collection_permissions: { required: ["none"], optional: ["websiteContent"] } } };
   }
   await fs.writeFile(path.join(dest, "manifest.json"), JSON.stringify(config, null, 2) + "\n");
   console.log(`Built ${browser}: ${dest}`);

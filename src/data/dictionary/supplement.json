@@ -1,0 +1,34 @@
+{
+  "resilience": {
+    "examples": [{"text":"Her resilience helped her recover after the setback.","translation":"她的韧性帮助她在挫折后重新振作。"}],
+    "phrases":[{"text":"build resilience","meaning":"培养韧性；增强抗压能力"},{"text":"emotional resilience","meaning":"情绪复原力"},{"text":"show resilience","meaning":"表现出韧性"}]
+  },
+  "serendipity": {
+    "examples":[{"text":"Meeting my future business partner on that train was pure serendipity.","translation":"在那趟火车上遇见我未来的商业伙伴，完全是一场美好的巧合。"}],
+    "phrases":[{"text":"pure serendipity","meaning":"纯属机缘巧合"},{"text":"a moment of serendipity","meaning":"一次不期而遇的美好"}]
+  },
+  "encounter": {
+    "examples":[{"text":"We may encounter a few problems along the way.","translation":"我们在过程中可能会遇到一些问题。"}],
+    "phrases":[{"text":"encounter a problem","meaning":"遇到问题"},{"text":"a chance encounter","meaning":"一次偶遇"}]
+  },
+  "learn": {
+    "examples":[{"text":"You can learn a great deal from your mistakes.","translation":"你可以从错误中学到很多东西。"}],
+    "forms":[{"label":"过去式","text":"learned / learnt"},{"label":"过去分词","text":"learned / learnt"},{"label":"现在分词","text":"learning"},{"label":"第三人称单数","text":"learns"}]
+  },
+  "acquire": {
+    "examples":[{"text":"Children acquire language through everyday interaction.","translation":"儿童通过日常互动习得语言。"}],
+    "phrases":[{"text":"acquire knowledge","meaning":"获取知识"},{"text":"acquire a skill","meaning":"掌握一项技能"}]
+  },
+  "retain": {
+    "examples":[{"text":"Regular practice helps you retain new vocabulary.","translation":"规律练习有助于记住新词汇。"}],
+    "phrases":[{"text":"retain information","meaning":"记住信息"},{"text":"retain control","meaning":"保持控制权"}]
+  },
+  "ubiquitous": {
+    "examples":[{"text":"Smartphones have become ubiquitous in everyday life.","translation":"智能手机在日常生活中已经无处不在。"}],
+    "phrases":[{"text":"ubiquitous presence","meaning":"无处不在的存在"}]
+  },
+  "ambiguous": {
+    "examples":[{"text":"The instructions were ambiguous, so we asked for clarification.","translation":"这些指示含糊不清，因此我们请求进一步说明。"}],
+    "phrases":[{"text":"ambiguous meaning","meaning":"含糊的意思；歧义"},{"text":"ambiguous statement","meaning":"含糊其辞的说法"}]
+  }
+}
