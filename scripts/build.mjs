@@ -2,8 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { deflateSync } from "node:zlib";
+import { versions } from "./version.mjs";
 const root = path.resolve(import.meta.dirname, ".."), require = createRequire(import.meta.url);
 const project = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+const { extensionVersion } = versions(project);
 let packageRoot;
 try { packageRoot = path.dirname(require.resolve("pdfjs-dist/package.json")); }
 catch { packageRoot = process.env.WORDTRAIL_PDFJS_DIR; }
@@ -11,7 +13,7 @@ if (!packageRoot) throw new Error("请先 npm install，或提供 WORDTRAIL_PDFJ
 const pkg = JSON.parse(await fs.readFile(path.join(packageRoot, "package.json"), "utf8"));
 if (pkg.version !== "5.6.205") throw new Error(`PDF.js 版本应为 5.6.205，实际为 ${pkg.version}`);
 const manifest = {
-  manifest_version: 3, name: "拾词 · WordTrail", short_name: "拾词", version: project.version,
+  manifest_version: 3, name: "拾词 · WordTrail", short_name: "拾词", version: extensionVersion,
   description: "在网页和 PDF 中划词收藏，保存出处与所在整句，用间隔复习把遇见的词留在记忆里。",
   permissions: ["storage", "contextMenus", "alarms", "activeTab"], optional_permissions: ["notifications"],
   optional_host_permissions: ["http://*/*", "https://*/*"],

@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { inflateRawSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
+import { versions } from "./version.mjs";
 const root = path.resolve(import.meta.dirname, ".."), project = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+const { extensionVersion } = versions(project);
 const packageLabel = process.env.WORDTRAIL_PACKAGE_LABEL || "";
 if (packageLabel && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(packageLabel)) throw new Error("无效的预览标识");
-const archiveVersion = `${project.version}${packageLabel ? `-${packageLabel}` : ""}`;
+const archiveVersion = `${extensionVersion}${packageLabel ? `-${packageLabel}` : ""}`;
 const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "wordtrail-startup-")));
 const executablePath = process.env.WORDTRAIL_BROWSER_EXECUTABLE || "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 const browserLabel = /edge/i.test(executablePath) ? "edge" : "chrome";
@@ -49,6 +51,8 @@ async function verify(browserPackage, manifestFix = false) {
   const label = browserPackage + (manifestFix ? "-manifest-fix" : "");
   const extensionPath = path.join(temp, label);
   await unpackZip(path.join(root, "releases", `wordtrail-${browserPackage}-${archiveVersion}.zip`), extensionPath);
+  const manifest = JSON.parse(await fs.readFile(path.join(extensionPath, "manifest.json"), "utf8"));
+  assert.equal(manifest.version, extensionVersion);
   const context = await chromium.launchPersistentContext(path.join(temp, "profile-" + label), {
     executablePath, headless: true, ignoreDefaultArgs: ["--disable-extensions"], args: ["--enable-unsafe-extension-debugging"],
     viewport: { width: 500, height: 700 }
@@ -69,6 +73,7 @@ async function verify(browserPackage, manifestFix = false) {
     const { id } = await browserCdp.send("Extensions.loadUnpacked", { path: extensionPath });
     let popup = await context.newPage(); const extensionUrl = `chrome-extension://${id}`;
     await popup.goto(extensionUrl + "/popup.html");
+    assert.equal(await popup.evaluate(() => chrome.runtime.getManifest().version), extensionVersion);
     if (browserPackage === "firefox") {
       await popup.getByText(/当前加载的是 Firefox 安装包/).waitFor();
       await popup.locator("#review").click(); await popup.locator("#library").click(); await popup.locator("#retry").click();
