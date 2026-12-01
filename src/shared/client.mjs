@@ -1,6 +1,7 @@
 import "./insights.js";
 import "./core.js";
 import "./speech.js";
+import "./syntax-ui.js";
 import { createSender } from "./connection.mjs";
 export const Core = globalThis.WordTrail;
 export const api = globalThis.browser || globalThis.chrome;

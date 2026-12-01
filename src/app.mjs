@@ -1,9 +1,12 @@
 import { Core, api, send, escapeHtml as e, dateLabel, dueLabel, speak, download } from "./shared/client.mjs";
 import { learningHtml } from "./shared/learning-ui.mjs";
+import "./shared/syntax.js";
 const $ = selector => document.querySelector(selector);
 let state, currentWord = null, revealed = false, editing = null, filter = "all", query = "", sessionCount = 0, toastTimer, vocabularyFilter = "all";
 let lookupConfig = { onlineEnabled: false, provider: "edge", region: "", keyConfigured: false }, meaningEdited = false, lookupSequence = 0, lookupTimer;
+let syntaxConfig = { provider: "local", stanzaUrl: "http://127.0.0.1:8765", keyConfigured: false, tokenConfigured: false }, dialogInsights = null;
 const main = $("#main");
+globalThis.WordTrailSyntaxUI.mountStyles(document);
 function toast(message) { clearTimeout(toastTimer); $("#toast").textContent = message; $("#toast").hidden = false; toastTimer = setTimeout(() => $("#toast").hidden = true, 4500); }
 function view() { return ["review", "library", "settings"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "review"; }
 function sourceHtml(source, word = "", details = false) {
@@ -108,6 +111,7 @@ function renderSettings() {
   main.innerHTML = header("MAKE IT YOUR RHYTHM", "找到适合自己的节奏。", "复习不必机械。根据记忆的反馈，让下一次相遇刚刚好。") +
   `<div class="settings-grid"><section class="settings-panel"><h2>间隔复习计划</h2><p>默认节点为首次记忆后的第 1、2、4、7、15、30 天。连续选择「记得」时，间隔依次为 1、1、2、3、8、15 天。</p><form id="settings-form"><label>复习节点 · 累计天数<input id="schedule" required value="${s.schedule.join(", ")}"></label><label>完成所有节点后，每隔多少天巩固<input id="maintenance" type="number" min="1" max="365" value="${s.maintenanceDays}" required></label><div class="switch-row"><input id="selection-enabled" type="checkbox" ${s.selectionEnabled ? "checked" : ""}><label for="selection-enabled">在网页和 PDF 阅读器中显示划词与取词浮窗</label></div><p class="small-note">关闭浮窗后，网页右键收藏依然可用。</p><label>鼠标悬停取词<select id="hover-mode"><option value="alt" ${(s.hoverMode || "alt") === "alt" ? "selected" : ""}>按住 Alt / Option 后悬停（推荐）</option><option value="auto" ${s.hoverMode === "auto" ? "selected" : ""}>停留约 0.7 秒自动取词</option><option value="off" ${s.hoverMode === "off" ? "selected" : ""}>关闭悬停取词，仅使用划词</option></select></label><p class="small-note">按住 Alt（Mac 为 Option）并停留在单词上，无需选中文字。浮窗出现后可松开按键，再点击收藏。PDF 仅限插件阅读器的文字层。</p><div class="switch-row" style="margin-top:24px"><input id="reminder-enabled" type="checkbox" ${s.reminderEnabled ? "checked" : ""}><label for="reminder-enabled">每天提醒我复习</label></div><label>提醒起始时间（本地时间）<select id="reminder-hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${i === s.reminderHour ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("")}</select></label><p class="form-error" id="settings-error" role="alert"></p><button class="button primary" type="submit">保存设置</button></form><div class="help-box"><strong>记忆程度会改变下一次复习</strong><br>忘记：回到起点，10 分钟后再见。<br>模糊：停留在当前阶段，明天再见。<br>记得：进入下一阶段，按节点差值安排。<br>逾期后从实际复习时间重新计时，已有到期时间不会因修改计划立即改变。<br><br>这是一套参考遗忘规律的间隔复习计划，并非对个人记忆效果的保证。提醒需要浏览器运行，并获得系统通知许可。</div></section><div><section class="settings-panel"><h2>让单词本有一份备份</h2><p>单词本只保存在当前浏览器，不会自动同步。卸载插件会清除本地数据，请先导出 JSON 备份。备份包含词形、例句、出处、原句与复习进度，可在其他浏览器中导入。</p><div class="backup-actions"><button class="button soft" id="export-json">↓ 导出完整备份</button><button class="button ghost" id="import-json">↑ 导入备份</button><button class="button ghost" id="export-csv">↓ 导出词表 CSV</button></div><p class="small-note">导入会合并相同单词，采用较新的记录并保留来源。当前复习计划和提醒设置保持原值。CSV 用于阅读整理，不用于恢复进度。</p></section><section class="settings-panel"><h2>阅读、划词与语境</h2><p>网页：选中单词或短语即可划词；按住 Alt / Option 悬停在单词上可直接取词。点「收藏到拾词」保留语境。</p><p>PDF：从插件内的 PDF 阅读器打开本地文件或在线 PDF，再划词收藏。记录包含文件名、页码和所在句子。</p><p>复习时会显示原句，并标出当前词。点单词本中的「查看」可看到全部出处。</p><a class="button ghost" href="pdf.html" target="_blank" rel="noopener">打开 PDF 阅读器 ↗</a><div class="help-box">默认使用随插件提供的本地词典。开启在线翻译后只发送选中的单词、短语或句子；单词查询不会附带周围原句，也不发送网址、PDF 文件或笔记。PDF 在插件内阅读，扫描版需先进行文字识别。</div></section></div></div>`;
   renderLookupSettings();
+  renderSyntaxSettings();
   $("#reminder-enabled").onchange = async event => {
     if (!event.target.checked) return;
     try { if (!await api.permissions.request({ permissions: ["notifications"] })) { event.target.checked = false; toast("没有开启通知权限，仍可从插件角标查看待复习数量。"); } }
@@ -162,6 +166,35 @@ function renderLookupSettings() {
     catch (err) { $("#lookup-error").textContent = err.message; }
   };
 }
+function renderSyntaxSettings() {
+  const s = syntaxConfig, column = main.querySelector(".settings-grid > div"), panel = document.createElement("section");
+  panel.className = "settings-panel"; panel.id = "syntax-settings-panel";
+  panel.innerHTML = `<h2>句子语法分析</h2><p>翻译服务与语法分析分别选择。划句后点击「分析句子」，或在词条详情中分析；成功结果会缓存并随收藏保存，重复分析同句可减少请求。复杂句仍需结合语境核对。</p><form id="syntax-settings"><label>语法分析服务<select id="syntax-provider"><option value="local" ${s.provider === "local" ? "selected" : ""}>本地规则 · 离线阅读线索</option><option value="textrazor" ${s.provider === "textrazor" ? "selected" : ""}>TextRazor · 需要免费账户密钥</option><option value="stanza" ${s.provider === "stanza" ? "selected" : ""}>Stanford Stanza · 本地或自己的服务</option></select></label><div id="textrazor-fields" ${s.provider !== "textrazor" ? "hidden" : ""}><label>TextRazor API Key<input id="textrazor-key" type="password" maxlength="512" autocomplete="off" placeholder="${s.keyConfigured ? "密钥已保存；留空保持原值" : "在 TextRazor 控制台获取 API Key"}"></label><p class="small-note"><a href="https://www.textrazor.com/" target="_blank" rel="noopener noreferrer">申请 TextRazor 账户 ↗</a>。免费方案当前为每日 500 次请求，实际以官网套餐为准。点击分析时才发送选中的句子，不附带原文网页、文件或笔记。</p></div><div id="stanza-fields" ${s.provider !== "stanza" ? "hidden" : ""}><label>Stanza 服务根地址<input id="stanza-url" type="url" value="${e(s.stanzaUrl)}" placeholder="http://127.0.0.1:8765"></label><label>访问令牌（可选）<input id="stanza-token" type="password" maxlength="512" autocomplete="off" placeholder="${s.tokenConfigured ? "令牌已保存；留空保持原值" : "本地默认服务可留空"}"></label><p class="small-note">先启动配套 Stanza 服务，再填写地址并保存；本机可离线分析。远程地址需 HTTPS，句子会发送到你指定的服务。<a href="syntax-help.html" target="_blank" rel="noopener">查看 Stanza 启动说明 ↗</a></p><button class="button ghost" type="button" id="test-stanza">检查已保存的 Stanza 连接</button></div><p class="form-error" id="syntax-error" role="status"></p><button class="button primary" type="submit">保存语法设置</button><button class="text-button" type="button" id="clear-syntax-credentials">清除语法服务凭据</button></form><p class="small-note">密钥和令牌只保存在当前浏览器，不进入词本备份；已分析结果会显示实际服务来源。</p>`;
+  column.prepend(panel);
+  $("#syntax-provider").onchange = event => { $("#textrazor-fields").hidden = event.target.value !== "textrazor"; $("#stanza-fields").hidden = event.target.value !== "stanza"; };
+  $("#syntax-settings").onsubmit = async event => {
+    event.preventDefault(); const button = event.submitter; button.disabled = true; $("#syntax-error").textContent = "";
+    try {
+      const config = { provider: $("#syntax-provider").value, key: $("#textrazor-key").value.trim(),
+        stanzaUrl: $("#syntax-provider").value === "stanza" ? $("#stanza-url").value : s.stanzaUrl, stanzaToken: $("#stanza-token").value.trim() };
+      const origins = globalThis.WordTrailSyntax.originsFor(config);
+      if (origins.length && !await api.permissions.request({ origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) })) throw new Error("未获得语法服务访问权限，仍可使用本地规则。");
+      syntaxConfig = await send("SET_SYNTAX_CONFIG", { config });
+      $("#textrazor-key").value = ""; $("#stanza-token").value = ""; render(); toast("语法服务已保存，下一次点击分析时生效。");
+    } catch (err) { $("#syntax-error").textContent = err.message; }
+    finally { button.disabled = false; }
+  };
+  $("#test-stanza").onclick = async event => {
+    event.target.disabled = true; $("#syntax-error").textContent = "正在检查已保存的服务…";
+    try { const status = await send("TEST_SYNTAX_CONNECTION"); $("#syntax-error").textContent = `Stanza 已连接 · ${status.model}`; }
+    catch (err) { $("#syntax-error").textContent = err.message; }
+    finally { event.target.disabled = false; }
+  };
+  $("#clear-syntax-credentials").onclick = async () => {
+    try { syntaxConfig = await send("SET_SYNTAX_CONFIG", { config: { provider: "local", stanzaUrl: s.stanzaUrl, clearKey: true, clearToken: true } }); render(); toast("已清除语法服务凭据，并切换到本地规则。"); }
+    catch (err) { $("#syntax-error").textContent = err.message; }
+  };
+}
 async function fillWordInsights() {
   const sequence = ++lookupSequence, id = editing?.id, text = $("#word-text").value.trim();
   if (!text) return;
@@ -170,8 +203,10 @@ async function fillWordInsights() {
     const result = id ? await send("ENRICH_WORD", { id }) : { insights: await send("LOOKUP_TERM", { text }) };
     if (sequence !== lookupSequence || !$("#word-dialog").open) return;
     const insights = result.word?.insights || result.insights;
-    $("#word-insights").innerHTML = learningHtml(insights);
-    if (result.word) editing = result.word;
+    // A slower translation must keep the parse already shown for this dialog.
+    dialogInsights = { ...insights, syntax: dialogInsights?.syntax || insights?.syntax };
+    $("#word-insights").innerHTML = learningHtml(dialogInsights);
+    if (result.word && (!editing || result.word.version >= editing.version)) editing = result.word;
     if (!meaningEdited) $("#word-meaning").value = result.word?.meaning || insights?.meaning || "";
     if (result.deleted) $("#word-error").textContent = "这个单词已在其他页面移除。";
   } catch (err) { if (sequence === lookupSequence) $("#word-error").textContent = err.message; }
@@ -179,17 +214,32 @@ async function fillWordInsights() {
 }
 $("#enrich-word").onclick = fillWordInsights;
 $("#word-meaning").oninput = () => { meaningEdited = true; };
-$("#word-text").oninput = () => { if (editing) return; meaningEdited = false; lookupSequence++; clearTimeout(lookupTimer); $("#word-meaning").value = ""; lookupTimer = setTimeout(fillWordInsights, 450); };
+$("#word-text").oninput = () => { if (editing) return; meaningEdited = false; dialogInsights = null; lookupSequence++; clearTimeout(lookupTimer); $("#word-meaning").value = ""; $("#word-insights").innerHTML = learningHtml(null); $("#analyze-word").disabled = false; lookupTimer = setTimeout(fillWordInsights, 450); };
 function editWord(word = null) {
+  dialogInsights = word?.insights || null;
   editing = word; meaningEdited = false; lookupSequence++; $("#enrich-word").disabled = false; $("#enrich-word").textContent = "↻ 补全学习线索"; $("#word-text").value = word?.text || ""; $("#word-text").readOnly = !!word;
   $("#word-meaning").value = word?.meaning || ""; $("#word-note").value = word?.note || "";
   $("#dialog-title").textContent = word ? word.text : "收藏一个新词";
   $("#word-sources").innerHTML = word?.sources.map(s => sourceHtml(s, word.text, true)).join("") || "";
   $("#word-insights").innerHTML = learningHtml(word?.insights);
   $("#word-error").textContent = ""; $("#word-dialog").showModal();
+  $("#analyze-word").disabled = false;
   if (word && !word.insights) fillWordInsights();
   $("#word-text").focus({ preventScroll: true }); $("#word-dialog").scrollTop = 0;
 }
+$("#analyze-word").onclick = async () => {
+  clearTimeout(lookupTimer);
+  const button = $("#analyze-word"), text = $("#word-text").value, sequence = lookupSequence;
+  button.disabled = true; $("#word-error").textContent = "";
+  try {
+    const data = editing ? await send("ANALYZE_WORD", { id: editing.id }) : await send("ANALYZE_SENTENCE", { text });
+    if (sequence !== lookupSequence || !$("#word-dialog").open) return;
+    if (data.word) editing = data.word;
+    dialogInsights = { ...(data.word?.insights || dialogInsights || {}), kind: "sentence", syntax: data.syntax };
+    $("#word-insights").innerHTML = learningHtml(dialogInsights);
+  } catch (err) { if (sequence === lookupSequence && $("#word-dialog").open) $("#word-error").textContent = err.message; }
+  finally { if (sequence === lookupSequence) button.disabled = false; }
+};
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => $("#word-dialog").close());
 $("#word-form").onsubmit = async event => {
   event.preventDefault(); const button = event.submitter; if (button) button.disabled = true;
@@ -220,8 +270,8 @@ $("#import-file").onchange = async event => {
   event.target.value = "";
 };
 async function refresh() {
-  const [data, config] = await Promise.all([send("GET_STATE"), send("GET_LOOKUP_CONFIG")]);
-  state = data; lookupConfig = config; render();
+  const [data, config, syntax] = await Promise.all([send("GET_STATE"), send("GET_LOOKUP_CONFIG"), send("GET_SYNTAX_CONFIG")]);
+  state = data; lookupConfig = config; syntaxConfig = syntax; render();
 }
 window.addEventListener("hashchange", () => { revealed = false; refresh().catch(err => toast(err.message)); });
 // Returning from a native permission prompt must not discard an in-progress key/settings form.
