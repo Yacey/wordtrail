@@ -8,6 +8,7 @@
   const Core = globalThis.WordTrail, Speech = globalThis.WordTrailSpeech;
   let enabled = true, hoverMode = "alt", host = null, captured = null, contextCapture = null;
   let hoverTimer, lastPoint = null, altHeld = false, lastHoverRange = null;
+  let panelObserver = null, repositionPopup = null;
   const request = async (type, payload = {}) => {
     const result = await api.runtime.sendMessage({ ...payload, type, channel: "wordtrail" });
     if (!result?.ok) throw new Error(result?.error || "无法连接拾词，请刷新页面后重试。");
@@ -21,7 +22,7 @@
       clearTimeout(hoverTimer); if (!enabled || (hoverMode === "off" && captured?.mode === "hover")) hide();
     }
   });
-  function hide() { clearTimeout(hoverTimer); if (host) Speech.stop(); host?.remove(); host = null; captured = null; lastHoverRange = null; }
+  function hide() { clearTimeout(hoverTimer); panelObserver?.disconnect(); panelObserver = null; repositionPopup = null; if (host) Speech.stop(); host?.remove(); host = null; captured = null; lastHoverRange = null; }
   function source(selection) {
     return globalThis.WordTrailCapture.getSource(selection);
   }
@@ -60,7 +61,8 @@
       .panel{max-height:min(560px,calc(100vh - 32px));overflow:auto}.lookup{color:#536a59;font-size:12px;white-space:pre-wrap;max-height:330px;overflow:auto}.lookup p{margin:5px 0}.lookup small{display:block;font-size:10px;color:#8b9c87}.lookup .forms{color:#71896e;font-size:10px}.lookup .translation{line-height:1.8}.lookup .phonetic{color:#6d896b;font:13px Georgia}.lookup .origin{font-size:9px;color:#99a68d}.lookup .tags{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.tags span{background:#e8efdb;color:#6d8454;border-radius:5px;font-size:10px;padding:2px 6px}.forms .form{display:flex;gap:8px;margin:4px 0}.forms .form small{min-width:90px;font-size:9px}.dict-links{display:flex;gap:9px;flex-wrap:wrap;margin:8px 0}.dict-links a{font-size:10px;color:#577951;text-decoration:none}.lookup .lookup-label{font-size:10px;font-weight:600;margin-top:10px;color:#789267}
       .panel{width:min(${width}px,calc(100vw - 16px));max-height:min(600px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden}header{flex:none}.term{min-width:0}.sentence-title{font:600 17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.save{flex:none;font-size:11px;padding:7px 9px;white-space:nowrap}.lookup{flex:1;min-height:0;max-height:430px;overflow:auto;overflow-wrap:anywhere}.actions{flex:none;justify-content:flex-end;margin-top:5px}.book{font-size:11px}.status{flex:none}.pronunciation{display:flex;align-items:center;gap:9px;margin:5px 0}.pronunciation .phonetic{margin:0}.speak{background:#edf2e5;color:#426f50;padding:4px 8px;font-size:12px}.speak[aria-pressed=true]{background:#d7e6cb}.selected-text{font:14px/1.75 Georgia;color:#4d6756;border-left:2px solid #c6d6b9;padding-left:10px}.analysis{margin-top:14px;border-top:1px solid #e3e9da;padding-top:8px}.analysis dl{margin:7px 0}.analysis dt{font-size:11px;font-weight:600;color:#627f53}.analysis dd{margin:3px 0 9px;font-size:11px}.lookup .notice{color:#88734f;font-size:11px}.open-settings{background:#e8efdc;color:#4f7344;padding:7px 10px;margin:6px 0}button:focus-visible,a:focus-visible{outline:2px solid #6d967b;outline-offset:2px}
       ${globalThis.WordTrailSyntaxUI.styles}.analyze-sentence{font:inherit;font-size:11px;background:#e7efdc;color:#416d48;padding:8px 10px;margin-top:10px}.analyze-sentence:disabled{opacity:.6}.syntax-error{font-size:11px;color:#95664c}.syntax-settings-link{background:none;color:#708c5f;padding:5px;font-size:10px}
-      </style><div class="panel" role="dialog" aria-label="收藏到拾词"><header><span class="term"></span><button class="save" title="收藏当前文字及出处">＋ 收藏到拾词</button><button class="close" title="关闭" aria-label="关闭">×</button></header><div class="lookup" aria-live="polite">正在查询释义…</div><span class="status">自动补全学习线索，并保留原句与来源。</span><div class="actions"><button class="book">单词本 ↗</button></div></div>`;
+      .panel{max-height:min(570px,calc(100vh - 32px))}.lookup{max-height:456px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b5c8af transparent;padding-right:6px}.lookup::-webkit-scrollbar{width:6px}.lookup::-webkit-scrollbar-track{background:transparent}.lookup::-webkit-scrollbar-thumb{background:#b5c8af;border-radius:8px}.lookup::-webkit-scrollbar-thumb:hover{background:#8fa78a}.status:empty,.syntax-error:empty{display:none}.lookup:focus-visible{outline:2px solid #73947a;outline-offset:2px}
+      </style><div class="panel" role="dialog" aria-label="收藏到拾词"><header><span class="term"></span><button class="save" title="收藏当前文字及出处">＋ 收藏到拾词</button><button class="close" title="关闭" aria-label="关闭">×</button></header><div class="lookup" aria-live="polite" tabindex="0" role="region" aria-label="释义与句子分析">正在查询释义…</div><span class="status" role="status"></span><div class="actions"><button class="book">单词本 ↗</button></div></div>`;
     shadow.querySelector(".term").textContent = sentence ? "句子翻译" : text;
     if (sentence) shadow.querySelector(".term").classList.add("sentence-title");
     shadow.querySelector(".close").onclick = hide;
@@ -78,8 +80,12 @@
     const reposition = () => {
       if (!shadow.host.isConnected) return;
       const height = shadow.host.getBoundingClientRect().height;
+      shadow.host.style.setProperty("left", `${Math.max(8, Math.min(rect.left, innerWidth - Math.min(width, innerWidth - 16) - 8))}px`, "important");
       shadow.host.style.setProperty("top", `${Math.max(8, Math.min(rect.bottom + 10, innerHeight - height - 8))}px`, "important");
     };
+    repositionPopup = reposition;
+    panelObserver = new ResizeObserver(reposition);
+    panelObserver.observe(shadow.querySelector(".panel"));
     reposition();
     const render = insights => {
       const container = shadow.querySelector(".lookup"); if (!container.isConnected) return;
@@ -182,6 +188,8 @@
   document.addEventListener("keyup", event => { if (event.key === "Alt") { altHeld = false; clearTimeout(hoverTimer); } if (event.key === "Shift" && !event.composedPath().includes(host)) show(); });
   window.addEventListener("blur", () => { altHeld = false; clearTimeout(hoverTimer); });
   document.documentElement.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
-  document.addEventListener("scroll", event => { if (!host || !event.composedPath().includes(host)) { hide(); lastPoint = null; } }, { passive: true, capture: true });
-  window.addEventListener("resize", hide, { passive: true });
+  document.addEventListener("scroll", event => {
+    if (!host || !event.composedPath().includes(host)) { clearTimeout(hoverTimer); lastPoint = null; }
+  }, { passive: true, capture: true });
+  window.addEventListener("resize", () => { clearTimeout(hoverTimer); lastPoint = null; repositionPopup?.(); }, { passive: true });
 })();

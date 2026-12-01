@@ -2,7 +2,7 @@
   "name": "wordtrail-extension",
   "version": "1.1.1",
   "wordtrail": {
-    "buildNumber": 4
+    "buildNumber": 5
   },
   "private": true,
   "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",
@@ -20,7 +20,8 @@
     "test:insights": "node scripts/insights-smoke.mjs",
     "test:hover": "node scripts/hover-smoke.mjs",
     "test:reading": "node scripts/reading-smoke.mjs",
-    "test:syntax": "node scripts/syntax-smoke.mjs"
+    "test:syntax": "node scripts/syntax-smoke.mjs",
+    "test:capture": "node scripts/capture-ux-smoke.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "5.6.205"
