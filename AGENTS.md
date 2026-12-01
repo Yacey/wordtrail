@@ -1,7 +1,7 @@
 # WordTrail 仓库协作要求
 
 - Git 提交说明以 `CONTRIBUTING.md`、`commitlint.config.cjs` 和官方 `commitlint-config-ali` 为准。新增提交只能使用 `feat`、`fix`、`docs`、`style`、`test`、`refactor`、`chore`、`revert`。
-- 版本与发布以 `VERSIONING.md` 为准：正式 Git 标签、Release 标题及后续 main 安装版本使用三段 SemVer；dev / 任务分支核查包使用四段数字，仅作开发编号，不创建四段 Git 标签。历史 v1.1.1 安装包 1.1.1.3 不重写，当前正式版本为 v1.2.0，安装版本为 1.2.0。发布渠道由 `wordtrail.channel` 控制；发布时前三段必须高于已交付预览，避免降级。更新 `CHANGELOG.md`，编号变化不等于获准正式发布。
+- 版本与发布以 `VERSIONING.md` 为准：正式 Git 标签、Release 标题及后续 main 安装版本使用三段 SemVer；dev / 任务分支核查包使用四段数字，仅作开发编号，不创建四段 Git 标签。历史 v1.1.1 安装包 1.1.1.3 不重写，当前正式版本为 v1.2.0，安装版本为 1.2.0；dev 核查基线为 1.2.0.1（development）。发布渠道由 `wordtrail.channel` 控制；发布时前三段必须高于已交付预览，避免降级。更新 `CHANGELOG.md`，编号变化不等于获准正式发布。
 - `main` 是稳定发布分支，`dev` 是开发集成分支。日常任务从最新 `dev` 创建 `feature/*`、`fix/*`、`docs/*`、`refactor/*`、`test/*` 或 `chore/*` 分支，通过 PR 合回 `dev`。不要直接向这两个长期分支提交代码。
 - `feature/*` 分支中的新功能提交使用 `feat` 类型。一个任务分支处理一个目的；保留不属于当前任务的修改，不重写已发布的历史。
 - 每次新建任务分支，在 README 顶部简述当前分支名称、用途、计划改进和完成状态。范围变化时同步更新，合入长期分支时明确已集成及后续验收状态。

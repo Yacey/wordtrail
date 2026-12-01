@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "wordtrail": {
     "buildNumber": 1,
-    "channel": "release"
+    "channel": "development"
   },
   "private": true,
   "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",

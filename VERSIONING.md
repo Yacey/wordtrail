@@ -26,7 +26,7 @@ Release 主标题不带「· 构建 …」等开发信息。正文说明新增�
 
 - 当前正式版本为 **v1.2.0**，安装版本 **1.2.0**，渠道 release。PR #7（语法）、#8（浮窗）、#9（朗读与例句）经 dev 集成，通过 release/1.2.0 发布到 main。
 - 历史 v1.1.1 安装包仍为 **1.1.1.3**，保留原标签、文件名、内容及校验值。1.1.1.4–1.1.1.6 预览包保留。
-- 后续开发通过同步 PR 在 dev 恢复 development 渠道，核查版本从 **1.2.0.1** 开始；四段不创建正式 Git 标签。
+- 发布配置经同步 PR 回 dev，恢复 development 渠道，下一核查基线为 **1.2.0.1**；目前只调整开发配置，未生成新预览包，四段不创建正式 Git 标签。
 - 每轮开发写入 CHANGELOG 的 Unreleased。README 顶部说明任务分支用途和状态，Release 正文与最终代码、CHANGELOG 保持一致。
 - 本地包示例：`wordtrail-chrome-edge-1.2.0.1-preview.zip`。开发渠道使用 `npm run package -- --label preview`；正式发布先在发布分支设置三段新版本与 release 渠道，再执行 `npm run package`。
 
