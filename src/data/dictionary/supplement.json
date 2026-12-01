@@ -30,5 +30,8 @@
   "ambiguous": {
     "examples":[{"text":"The instructions were ambiguous, so we asked for clarification.","translation":"这些指示含糊不清，因此我们请求进一步说明。"}],
     "phrases":[{"text":"ambiguous meaning","meaning":"含糊的意思；歧义"},{"text":"ambiguous statement","meaning":"含糊其辞的说法"}]
+  },
+  "intelligence": {
+    "examples": [{"text":"The team used artificial intelligence to analyze the results.","translation":"团队使用人工智能来分析结果。"}]
   }
 }

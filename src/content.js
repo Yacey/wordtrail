@@ -61,7 +61,7 @@
       .panel{max-height:min(560px,calc(100vh - 32px));overflow:auto}.lookup{color:#536a59;font-size:12px;white-space:pre-wrap;max-height:330px;overflow:auto}.lookup p{margin:5px 0}.lookup small{display:block;font-size:10px;color:#8b9c87}.lookup .forms{color:#71896e;font-size:10px}.lookup .translation{line-height:1.8}.lookup .phonetic{color:#6d896b;font:13px Georgia}.lookup .origin{font-size:9px;color:#99a68d}.lookup .tags{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.tags span{background:#e8efdb;color:#6d8454;border-radius:5px;font-size:10px;padding:2px 6px}.forms .form{display:flex;gap:8px;margin:4px 0}.forms .form small{min-width:90px;font-size:9px}.dict-links{display:flex;gap:9px;flex-wrap:wrap;margin:8px 0}.dict-links a{font-size:10px;color:#577951;text-decoration:none}.lookup .lookup-label{font-size:10px;font-weight:600;margin-top:10px;color:#789267}
       .panel{width:min(${width}px,calc(100vw - 16px));max-height:min(600px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden}header{flex:none}.term{min-width:0}.sentence-title{font:600 17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.save{flex:none;font-size:11px;padding:7px 9px;white-space:nowrap}.lookup{flex:1;min-height:0;max-height:430px;overflow:auto;overflow-wrap:anywhere}.actions{flex:none;justify-content:flex-end;margin-top:5px}.book{font-size:11px}.status{flex:none}.pronunciation{display:flex;align-items:center;gap:9px;margin:5px 0}.pronunciation .phonetic{margin:0}.speak{background:#edf2e5;color:#426f50;padding:4px 8px;font-size:12px}.speak[aria-pressed=true]{background:#d7e6cb}.selected-text{font:14px/1.75 Georgia;color:#4d6756;border-left:2px solid #c6d6b9;padding-left:10px}.analysis{margin-top:14px;border-top:1px solid #e3e9da;padding-top:8px}.analysis dl{margin:7px 0}.analysis dt{font-size:11px;font-weight:600;color:#627f53}.analysis dd{margin:3px 0 9px;font-size:11px}.lookup .notice{color:#88734f;font-size:11px}.open-settings{background:#e8efdc;color:#4f7344;padding:7px 10px;margin:6px 0}button:focus-visible,a:focus-visible{outline:2px solid #6d967b;outline-offset:2px}
       ${globalThis.WordTrailSyntaxUI.styles}.analyze-sentence{font:inherit;font-size:11px;background:#e7efdc;color:#416d48;padding:8px 10px;margin-top:10px}.analyze-sentence:disabled{opacity:.6}.syntax-error{font-size:11px;color:#95664c}.syntax-settings-link{background:none;color:#708c5f;padding:5px;font-size:10px}
-      .panel{max-height:min(570px,calc(100vh - 32px))}.lookup{max-height:456px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b5c8af transparent;padding-right:6px}.lookup::-webkit-scrollbar{width:6px}.lookup::-webkit-scrollbar-track{background:transparent}.lookup::-webkit-scrollbar-thumb{background:#b5c8af;border-radius:8px}.lookup::-webkit-scrollbar-thumb:hover{background:#8fa78a}.status:empty,.syntax-error:empty{display:none}.lookup:focus-visible{outline:2px solid #73947a;outline-offset:2px}
+      .panel{max-height:min(570px,calc(100vh - 32px))}.lookup{max-height:456px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b5c8af transparent;padding-right:6px}.lookup::-webkit-scrollbar{width:6px}.lookup::-webkit-scrollbar-track{background:transparent}.lookup::-webkit-scrollbar-thumb{background:#b5c8af;border-radius:8px}.lookup::-webkit-scrollbar-thumb:hover{background:#8fa78a}.status:empty,.syntax-error:empty{display:none}.lookup:focus-visible{outline:2px solid #73947a;outline-offset:2px}.learning-block{border-top:1px solid #dce5d5;margin-top:12px;padding-top:7px}.lookup .example-translation{font-size:11px;color:#7c8f73;line-height:1.7}
       </style><div class="panel" role="dialog" aria-label="收藏到拾词"><header><span class="term"></span><button class="save" title="收藏当前文字及出处">＋ 收藏到拾词</button><button class="close" title="关闭" aria-label="关闭">×</button></header><div class="lookup" aria-live="polite" tabindex="0" role="region" aria-label="释义与句子分析">正在查询释义…</div><span class="status" role="status"></span><div class="actions"><button class="book">单词本 ↗</button></div></div>`;
     shadow.querySelector(".term").textContent = sentence ? "句子翻译" : text;
     if (sentence) shadow.querySelector(".term").classList.add("sentence-title");
@@ -101,7 +101,7 @@
         if (speaker.getAttribute("aria-pressed") === "true") { Speech.stop(); return; }
         const reset = () => { speaker.setAttribute("aria-pressed", "false"); speaker.textContent = "🔊"; };
         speaker.setAttribute("aria-pressed", "true"); speaker.textContent = "■";
-        Speech.speak(text, { onEnd: reset, onError: () => { reset(); shadow.querySelector(".status").textContent = "暂时无法朗读，请检查浏览器或系统中的英语语音。"; } });
+        Speech.speak(text, { onEnd: reset, onError: error => { reset(); shadow.querySelector(".status").textContent = error?.message || "暂时无法朗读，请检查浏览器或系统中的英语语音。"; } });
       };
       pronunciation.append(speaker); container.append(pronunciation);
       const parts = [...new Set((insights.meanings || []).map(m => Insights.partOfSpeechLabel(m.partOfSpeech)).filter(Boolean))];
@@ -145,8 +145,14 @@
           label.textContent = f.label === "现在分词" ? "现在分词 / 动名词" : f.label; value.textContent = f.text; row.append(label, value); forms.append(row);
         }); container.append(forms);
       }
-      if (insights.examples?.[0]) add("p", "example", insights.examples[0].text);
-      if (insights.phrases?.length) add("small", "phrases", insights.phrases.slice(0, 3).map(p => p.text).join(" · "));
+      if (insights.examples?.[0]) {
+        const section = document.createElement("section"); section.className = "example-section learning-block";
+        const title = document.createElement("p"); title.className = "lookup-label"; title.textContent = "例句与译文";
+        const example = document.createElement("p"); example.className = "example"; example.textContent = insights.examples[0].text;
+        const translation = document.createElement("p"); translation.className = "example-translation"; translation.textContent = insights.examples[0].translation || "此例句暂无译文，开启在线补充后可获取。";
+        section.append(title, example, translation); container.append(section);
+      }
+      if (insights.phrases?.length) { add("p", "lookup-label learning-block", "相关词组"); add("small", "phrases", insights.phrases.slice(0, 3).map(p => p.text).join(" · ")); }
       if (insights.kind !== "sentence") { add("p", "lookup-label", "查阅官方词典");
       const links = document.createElement("div"); links.className = "dict-links";
       Insights.dictionaryLinks(insights.lemma || text).forEach(d => { const a = document.createElement("a"); a.textContent = d.name + " ↗"; a.title = d.fullName + " 官方网站"; a.href = d.url; a.target = "_blank"; a.rel = "noopener noreferrer"; links.append(a); }); container.append(links); }

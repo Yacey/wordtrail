@@ -27,6 +27,16 @@ test('offline lookup provides Chinese, POS, real forms, examples, related phrase
   const phrase = await engine.lookup('look up'); assert.ok(phrase.meaning);
   assert.equal(calls.length, 0);
 });
+test('missing example translations use the chosen service and survive saved insights',async()=>{
+  const {engine,calls}=service((url,options)=>url.includes('dictionaryapi.dev')?response([{meanings:[{partOfSpeech:'noun',definitions:[{definition:'a useful concept',example:'Intelligence helps people solve problems.'}]}]}]):response([{translations:[{text:JSON.parse(options.body)[0].includes('helps')?'智力帮助人们解决问题。':'智力',to:'zh-Hans'}]}]));
+  const result=await engine.lookup('intelligence',{onlineEnabled:true,provider:'edge'});
+  const example=result.examples.find(x=>x.text==='Intelligence helps people solve problems.');assert.equal(example.translation,'智力帮助人们解决问题。');assert.equal(example.translationSource,'Microsoft Edge 机器翻译');
+  assert.ok(calls.some(x=>x.options?.body==='["Intelligence helps people solve problems."]'));
+  // Actual persistence uses the background's APPLY_INSIGHTS path.
+  let state=Core.applyAction(Core.emptyState(),{type:'SAVE_WORD',text:'intelligence'}).state;
+  state=Core.applyAction(state,{type:'APPLY_INSIGHTS',id:state.words[0].id,insights:result}).state;
+  assert.equal(Insights.clean(state.words[0].insights).examples.find(x=>x.text===example.text).translation,example.translation);
+});
 test('expanded dictionary retains capitalized headwords, uncommon vocabulary and unfiltered phrases offline', async () => {
   const { engine, calls } = service(() => { throw new Error('No network is allowed'); });
   for (const [word, expected] of [['Chinese', /中国|中文/], ['English', /英语/], ['British', /英国/], ['photosynthesis', /光合作用/], ['mitochondrion', /线粒体/]]) {

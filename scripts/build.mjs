@@ -21,6 +21,7 @@ const manifest = {
   icons: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   options_ui: { page: "app.html#settings", open_in_tab: true },
   content_scripts: [{ matches: ["http://*/*", "https://*/*", "file:///*"], js: ["shared/insights.js", "shared/core.js", "shared/speech.js", "shared/capture.js", "shared/syntax-ui.js", "content.js"], run_at: "document_idle", all_frames: true }],
+  web_accessible_resources: [{ resources: ["speech-player.html", "speech-player.js"], matches: ["<all_urls>"] }],
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'" }
 };
 function crc32(buffer) { let crc = 0xffffffff; for (const byte of buffer) { crc ^= byte; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); } return (crc ^ 0xffffffff) >>> 0; }
@@ -62,7 +63,7 @@ for (const browser of ["chromium", "firefox"]) {
   config.name += browser === "chromium" ? "（Chrome / Edge 版）" : "（Firefox 版）";
   if (browser === "chromium") { config.background = { service_worker: "background.js" }; config.minimum_chrome_version = "130"; }
   else {
-    config.background = { scripts: ["shared/insights.js", "shared/core.js", "shared/dictionary.js", "shared/syntax.js", "background.js"] };
+    config.background = { scripts: ["shared/insights.js", "shared/core.js", "shared/dictionary.js", "shared/syntax.js", "shared/speech-service.js", "background.js"] };
     config.browser_specific_settings = { gecko: { id: "wordtrail@yacey.local", strict_min_version: "142.0", data_collection_permissions: { required: ["none"], optional: ["websiteContent"] } } };
   }
   await fs.writeFile(path.join(dest, "manifest.json"), JSON.stringify(config, null, 2) + "\n");
