@@ -17,8 +17,8 @@ export function dueLabel(time) {
   if (Core.localDate(time) === Core.localDate(Core.addDays(now, 1))) return "明天";
   return dateLabel(time, false);
 }
-export function speak(text) {
-  return globalThis.WordTrailSpeech.speak(text);
+export function speak(text, callbacks) {
+  return globalThis.WordTrailSpeech.speak(text, callbacks);
 }
 export function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

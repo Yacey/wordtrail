@@ -20,7 +20,7 @@
     const words = String(source || "").slice(0, 20000).match(/\(|\)|[^\s()]+/g) || [];
     let index = 0, count = 0;
     const phrase = values => values.join(" ").replace(/-LRB-/g, "(").replace(/-RRB-/g, ")")
-      .replace(/\s+([,.;:!?%)])/g, "$1").replace(/([(])\s+/g, "$1").replace(/\s+(n't|'s|'re|'ve|'ll|'d|'m)\b/g, "$1");
+      .replace(/\s+([,.;:!?%\])}）】])/g, "$1").replace(/([([{（【])\s+/g, "$1").replace(/\s+(n't|'s|'re|'ve|'ll|'d|'m)\b/g, "$1");
     function parse(depth) {
       if (depth > 80 || count++ >= 1000 || words[index++] !== "(") throw new Error("Invalid tree");
       const label = words[index++], children = [], leaves = [];
@@ -31,10 +31,20 @@
       if (words[index++] !== ")") throw new Error("Unclosed tree");
       return { label, children, text: phrase([...leaves, ...children.map(c => c.text)]) };
     }
-    const chunkLabels = { ...labels, NP: "名词部分", VP: "动词部分", PP: "介词修饰", ADJP: "形容词部分", ADVP: "副词修饰", SBAR: "从句部分", TEXT: "词语", CONJP: "连接部分", QP: "数量部分", PRT: "动词小品词" };
+    const chunkLabels = { ...labels, NP: "名词部分", VP: "动词部分", PP: "介词修饰", ADJP: "形容词部分", ADVP: "副词修饰", SBAR: "从句部分", TEXT: "词语", PAREN: "括号说明", CONJP: "连接部分", QP: "数量部分", PRT: "动词小品词" };
     function chunks(children) {
       const result = [];
-      for (let child of children) {
+      for (let i = 0; i < children.length; i++) {
+        let child = children[i];
+        if (["(", "[", "{", "（", "【"].includes(child.text)) {
+          const close = { "(": ")", "[": "]", "{": "}", "（": "）", "【": "】" }[child.text];
+          let depth = 1, end = i + 1;
+          for (; end < children.length; end++) {
+            if (children[end].text === child.text) depth++;
+            if (children[end].text === close && --depth === 0) break;
+          }
+          if (end < children.length) { result.push({ label: "PAREN", text: phrase(children.slice(i, end + 1).map(c => c.text)), children: [] }); i = end; continue; }
+        }
         if (/^[,.;:!?]+$/.test(child.text)) continue;
         while (child.children.length === 1 && (child.label === "ROOT" || child.label === child.children[0].label)) child = child.children[0];
         if (!Object.hasOwn(chunkLabels, child.label)) {

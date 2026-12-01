@@ -7,5 +7,8 @@ export function versions(project) {
   if (parts.some(part => part > 65535) || !Number.isInteger(buildNumber) || buildNumber < 1 || buildNumber > 65535) {
     throw new Error("浏览器版本各段须在 0–65535 内，构建号须为 1–65535 的整数。");
   }
-  return { releaseVersion: project.version, buildNumber, extensionVersion: `${project.version}.${buildNumber}` };
+  const channel = project.wordtrail?.channel || "development";
+  if (!["development", "release"].includes(channel)) throw new Error("版本渠道须为 development 或 release。");
+  return { releaseVersion: project.version, buildNumber, channel,
+    extensionVersion: channel === "release" ? project.version : `${project.version}.${buildNumber}` };
 }

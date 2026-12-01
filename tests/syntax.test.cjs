@@ -69,6 +69,12 @@ test('tree display escapes imported content and bounds malformed deeply nested t
   const html=globalThis.WordTrailSyntaxUI.html({...stanza,tokens:tokens.map((t,i)=>({...t,pos:i===8?'SCONJ':i===4?'VBD':t.pos}))});
   assert.ok(html.includes('conj. 从属连词'));assert.ok(html.includes('v. 动词'));
 });
+test('parenthesized abbreviations stay together in nested phrase chunks', () => {
+  const html=globalThis.WordTrailSyntaxUI.treeHtml('(ROOT (S (NP (NP (JJ generative) (JJ artificial) (NN intelligence)) (-LRB- -LRB-) (NP (NNP AI)) (-RRB- -RRB-)) (VP (VBZ helps) (NP (NNS people))) (. .)))');
+  assert.ok(html.includes('>(AI)</span>'));
+  assert.ok(!html.includes('>(</span>'));assert.ok(!html.includes('>)</span>'));
+  assert.ok(html.includes('generative artificial intelligence (AI)'));
+});
 test('background keeps syntax credentials private, denies webpage configuration writes and saves verified cached results', async () => {
   let listener,store={},allowed=true;
   const engine=Syntax.create({fetcher:async()=>response(stanza)});

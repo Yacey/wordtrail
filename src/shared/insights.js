@@ -86,7 +86,7 @@
       meaning: text(value.meaning, 4000),
       meanings: list(value.meanings, 12, m => ({ partOfSpeech: partOfSpeech(m.partOfSpeech), meaning: text(m.meaning), definition: text(m.definition) })),
       forms: list(value.forms, 12, f => ({ label: text(f.label, 40), text: text(f.text, 100) })).filter(f => f.text),
-      examples: list(value.examples, 6, x => ({ text: text(x.text, 1500), translation: text(x.translation, 1500), source: text(x.source, 100), url: url(x.url), license: text(x.license, 80), licenseUrl: url(x.licenseUrl) })).filter(x => x.text),
+      examples: list(value.examples, 6, x => ({ text: text(x.text, 1500), translation: text(x.translation, 1500), translationSource: text(x.translationSource, 100), source: text(x.source, 100), url: url(x.url), license: text(x.license, 80), licenseUrl: url(x.licenseUrl) })).filter(x => x.text),
       phrases: list(value.phrases, 10, p => ({ text: text(p.text, 150), meaning: text(p.meaning, 500) })).filter(p => p.text),
       synonyms: Array.isArray(value.synonyms) ? [...new Set(value.synonyms.map(s => text(s, 80)).filter(Boolean))].slice(0, 10) : [],
       sources: list(value.sources, 6, s => ({ name: text(s.name, 100), url: url(s.url), license: text(s.license, 80), licenseUrl: url(s.licenseUrl) })),

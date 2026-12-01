@@ -1,5 +1,5 @@
 /* Chrome service worker / Firefox background event page share this file. */
-if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/insights.js", "shared/core.js", "shared/dictionary.js", "shared/syntax.js");
+if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/insights.js", "shared/core.js", "shared/dictionary.js", "shared/syntax.js", "shared/speech-service.js");
 (function () {
   "use strict";
   const api = globalThis.browser || globalThis.chrome;
@@ -9,6 +9,8 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
   const LOOKUP_CONFIG = "wordtrail.lookupConfig.v1";
   const SYNTAX_CONFIG = "wordtrail.syntaxConfig.v1", Syntax = globalThis.WordTrailSyntax;
   const syntax = Syntax?.create();
+  const SPEECH_CONFIG = "wordtrail.speechConfig.v1", SpeechService = globalThis.WordTrailSpeechService;
+  const speechService = SpeechService?.create();
   let queue = Promise.resolve();
   async function read() {
     const data = await api.storage.local.get(KEY);
@@ -54,6 +56,14 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
     const saved = await api.storage.local.get(SYNTAX_CONFIG);
     return { ...(Syntax?.DEFAULT_CONFIG || { provider: "local" }), ...saved[SYNTAX_CONFIG] };
   }
+  async function speechConfig() {
+    const saved = await api.storage.local.get(SPEECH_CONFIG);
+    return SpeechService.clean(saved[SPEECH_CONFIG], SpeechService.DEFAULT_CONFIG);
+  }
+  async function speechPermission(config) {
+    const origins = SpeechService.originsFor(config);
+    if (origins.length && !await api.permissions.contains({ origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) })) throw new Error("请先在设置中保存朗读服务并授权访问。");
+  }
   async function checkSyntaxPermission(config) {
     const origins = Syntax.originsFor(config);
     if (origins.length && !await api.permissions.contains({ origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) })) throw new Error("尚未获得该语法服务的访问权限，请在设置中重新保存授权。");
@@ -72,13 +82,25 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
   }
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== api.runtime.id || !message || message.channel !== "wordtrail") return false;
-    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP", "ENRICH_WORD", "GET_LOOKUP_CONFIG", "SET_LOOKUP_CONFIG", "GET_SYNTAX_CONFIG", "SET_SYNTAX_CONFIG", "TEST_SYNTAX_CONNECTION", "ANALYZE_WORD"];
+    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP", "ENRICH_WORD", "GET_LOOKUP_CONFIG", "SET_LOOKUP_CONFIG", "GET_SYNTAX_CONFIG", "SET_SYNTAX_CONFIG", "TEST_SYNTAX_CONNECTION", "ANALYZE_WORD", "GET_SPEECH_CONFIG", "SET_SPEECH_CONFIG"];
     const extensionPage = sender.url?.startsWith(api.runtime.getURL("")) && !sender.tab?.url?.startsWith("http");
     if (privileged.includes(message.type) && !extensionPage) {
       sendResponse({ ok: false, error: "请在拾词单词本中完成此操作。" }); return false;
     }
     const job = (async () => {
       if (message.type === "APPLY_INSIGHTS") throw new Error("词典数据只能由插件后台更新。");
+      if (message.type === "GET_SPEECH_CONFIG" || message.type === "GET_SPEECH_STATUS") return SpeechService.publicConfig(await speechConfig());
+      if (message.type === "SET_SPEECH_CONFIG") return enqueue(async () => {
+        const config = SpeechService.clean(message.config, await speechConfig());
+        if (config.provider === "azure" && !config.key) throw new Error("请填写 Azure Speech 密钥。");
+        await speechPermission(config); await api.storage.local.set({ [SPEECH_CONFIG]: config }); speechService.clearCache();
+        return SpeechService.publicConfig(config);
+      });
+      if (message.type === "SYNTHESIZE_SPEECH") {
+        if (sender.url?.split(/[?#]/)[0] === api.runtime.getURL("speech-player.html")) throw new Error("请通过拾词的朗读按钮生成语音。");
+        const config = await speechConfig(); await speechPermission(config);
+        return speechService.synthesize(Core.normalizeTerm(message.text).text, config);
+      }
       if (message.type === "GET_SYNTAX_CONFIG") return Syntax.publicConfig(await syntaxConfig());
       if (message.type === "GET_SYNTAX_STATUS") { const config = await syntaxConfig(); return { provider: config.provider, name: Syntax.NAMES[config.provider] }; }
       if (message.type === "SET_SYNTAX_CONFIG") return enqueue(async () => {

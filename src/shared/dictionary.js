@@ -135,6 +135,12 @@
         if (!result.meaning || config.provider !== "mymemory") jobs.push(translate(term.text, config).then(t => { result = Insights.merge(result, { meaning: t.meaning, sources: [t.source], fetchedAt: now() }); }));
         const outcomes = await Promise.allSettled(jobs);
         for (const outcome of outcomes) if (outcome.status === "rejected") errors.push(outcome.reason?.message || "在线补充失败，已保留本地释义。");
+        // Example sentences come from the dictionary, not the surrounding page.
+        await Promise.all(result.examples.slice(0, 4).map(async example => {
+          if (example.translation) return;
+          try { const translated = await translate(example.text, config); example.translation = translated.meaning; example.translationSource = translated.source.name; }
+          catch { errors.push("部分例句译文暂未获取，已保留英文例句。"); }
+        }));
         result.message = errors.length ? [...new Set(errors)].join(" ") : result.meaning ? "" : "未找到译文，可稍后重试或切换翻译服务。";
         result.status = result.meaning ? "ready" : result.meanings.length ? "partial" : "unavailable";
         result.fetchedAt = now();

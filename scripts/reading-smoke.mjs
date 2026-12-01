@@ -51,8 +51,9 @@ try {
   runtime.on("Runtime.executionContextCreated", e => worlds.push(e.context)); await runtime.send("Runtime.enable");
   const world = worlds.find(w => w.origin === ext && w.auxData?.type === "isolated");
   assert.ok(world, "Found the extension content-script world");
-  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: `globalThis.__speechCalls=[];speechSynthesis.speak=u=>{globalThis.__speechCalls.push({text:u.text,lang:u.lang,rate:u.rate});u.onstart?.();if(globalThis.__speechError)u.onerror?.({error:'voice-unavailable'});else u.onend?.();};speechSynthesis.cancel=()=>{};` });
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: `globalThis.__speechCalls=[];speechSynthesis.speak=u=>{globalThis.__speechCalls.push({text:u.text,lang:u.lang,rate:u.rate});u.onstart?.();if(globalThis.__speechError)u.onerror?.({error:'voice-unavailable'});else u.onend?.();};speechSynthesis.cancel=()=>{};speechSynthesis.getVoices=()=>[];` });
   await page.locator("#wordtrail-capture .speak").click();
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "new Promise(resolve=>{const timer=setInterval(()=>{if(globalThis.__speechCalls.length){clearInterval(timer);resolve();}},10);})", awaitPromise: true });
   const spoken = await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechCalls", returnByValue: true });
   assert.equal(spoken.result.value[0].text, "Chinese"); assert.equal(spoken.result.value[0].lang, "en-US");
   assert.equal(await page.locator("#wordtrail-capture .speak").getAttribute("aria-pressed"), "false");
@@ -66,6 +67,7 @@ try {
   assert.match(await page.locator("#wordtrail-capture .analysis").textContent(), /让步从句线索/);
   assert.ok(!(await page.locator("#wordtrail-capture .lookup").textContent()).includes("本地词典未收录"));
   await page.locator("#wordtrail-capture .speak").click();
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "new Promise(resolve=>{const timer=setInterval(()=>{if(globalThis.__speechCalls.at(-1)?.text.includes('Although Chinese')){clearInterval(timer);resolve();}},10);})", awaitPromise: true });
   const sentenceSpeech = await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechCalls.at(-1).text", returnByValue: true });
   assert.equal(sentenceSpeech.result.value, sentence);
   const settingPage = context.waitForEvent("page"); await page.locator("#wordtrail-capture .open-settings").click();
