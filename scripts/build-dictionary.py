@@ -28,6 +28,11 @@ def generate(csv_path, wordnet_path, ecdict_license):
         raise ValueError("WordNet 输入文件校验不匹配")
     with csv_path.open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
+    # ECDICT contains capitalized headwords such as Chinese, English and China.
+    # Normalize the index before filtering, matching the runtime lookup key.
+    for row in rows:
+        row["word"] = row["word"].lower()
+        row["exchange"] = row.get("exchange", "").lower()
     def readable(word):
         return bool(re.fullmatch(r"[a-z][a-z '-]{0,79}", word)) and len(word.split()) <= 8
     def frequency(row):
@@ -40,8 +45,7 @@ def generate(csv_path, wordnet_path, ecdict_license):
         word = row["word"]
         if not readable(word) or not row["translation"]:
             continue
-        if " " not in word and (row.get("tag") or frequency(row) <= 50000):
-            selected[word] = row
+        selected[word] = row
     # Include the lemmas of inflected entries and common multiword expressions.
     all_words = {row["word"]: row for row in rows if readable(row["word"])}
     for row in list(selected.values()):
@@ -98,7 +102,13 @@ def generate(csv_path, wordnet_path, ecdict_license):
                         if sentence not in examples[word] and len(examples[word]) < 6:
                             examples[word].append(sentence)
         wordnet_license = "\n".join(line.rstrip() for line in archive.extractfile("package/LICENSE").read().decode("utf-8").splitlines()) + "\n"
-    shards = {letter: {"entries": {}, "aliases": {}} for letter in "abcdefghijklmnopqrstuvwxyz_"}
+    def shard_key(word):
+        return word[:2] if re.match(r"[a-z]{2}", word) else word[:1] if re.match(r"[a-z]", word) else "_"
+    shards = collections.defaultdict(lambda: {"entries": {}, "aliases": {}})
+    # Empty prefixes must also exist: extension-resource fetches can reject
+    # missing files instead of returning an HTTP 404 response.
+    for prefix in ["_"] + list("abcdefghijklmnopqrstuvwxyz") + [a + b for a in "abcdefghijklmnopqrstuvwxyz" for b in "abcdefghijklmnopqrstuvwxyz"]:
+        shards[prefix]
     aliases = {}
     for word, row in sorted(selected.items()):
         translation = normalize(row["translation"])[:1000]
@@ -107,7 +117,7 @@ def generate(csv_path, wordnet_path, ecdict_license):
         pos = list(dict.fromkeys(codes))[:8]
         entry = [translation, row.get("phonetic", "")[:150], pos, row.get("exchange", ""), definition,
                  phrase_index.get(word, []), sorted(examples.get(word, []), key=lambda x: (not bool(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", x.lower())), len(x)))[:3], row.get("tag", "").split()]
-        shards[word[0]]["entries"][word] = entry
+        shards[shard_key(word)]["entries"][word] = entry
         for item in row.get("exchange", "").split("/"):
             if ":" not in item:
                 continue
@@ -117,15 +127,19 @@ def generate(csv_path, wordnet_path, ecdict_license):
                     if readable(form) and " " not in form and form != word and form not in selected:
                         aliases.setdefault(form, word)
     for word, lemma in sorted(aliases.items()):
-        shards[word[0]]["aliases"][word] = lemma
+        shards[shard_key(word)]["aliases"][word] = lemma
     dest = ROOT / "src/data/dictionary"
     dest.mkdir(parents=True, exist_ok=True)
-    for letter, shard in shards.items():
+    for file in dest.glob("*.json"):
+        if re.fullmatch(r"(?:[a-z]{1,2}|_)\.json", file.name):
+            file.unlink()
+    for letter, shard in sorted(shards.items()):
         (dest / f"{letter}.json").write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     (dest / "ECDICT-LICENSE.txt").write_text(ecdict_license.read_text(), encoding="utf-8")
     (dest / "WORDNET-LICENSE.txt").write_text(wordnet_license, encoding="utf-8")
     metadata = {"ecdict": {"package": "ecdict@0.0.4", "url": "https://registry.npmjs.org/ecdict/-/ecdict-0.0.4.tgz", "csvSha256": digest(csv_path)},
                 "wordnet": {"package": "wordnet-db@3.1.14", "url": "https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz", "tarSha256": digest(wordnet_path)},
+                "selection": "all-readable-translated-entries-case-insensitive", "sourceRows": len(rows), "shardPrefixLength": 2,
                 "entries": len(selected), "aliases": len(aliases), "withExamples": sum(bool(examples[w]) for w in selected),
                 "withPhrases": sum(bool(phrase_index[w]) for w in selected)}
     metadata["tagCounts"] = dict(collections.Counter(tag for row in selected.values() for tag in row.get("tag", "").split()))

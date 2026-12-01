@@ -9,6 +9,9 @@ export function learningHtml(value, { compact = false, hideMeaning = false } = {
   const d = globalThis.WordTrailInsights.clean(value);
   if (!d) return '<div class="learning-empty">收藏后会自动补全释义、词性和词形。也可点击「补全学习线索」。</div>';
   const meaning = d.meaning ? `<div class="learning-meaning">${e(d.meaning)}</div>` : '<p class="learning-empty">暂未查到中文释义，可开启在线补充后重试。</p>';
+  if (d.kind === "sentence") {
+    return `<div class="learning-content sentence-learning">${hideMeaning ? "" : d.meaning ? meaning : '<p class="learning-empty">整句翻译需要开启在线翻译；可先查看下方阅读线索。</p>'}<section class="learning-section"><h3>简要句子分析</h3><dl class="sentence-analysis">${d.analysis.map(x => `<div><dt>${e(x.label)}</dt><dd>${e(x.text)}</dd></div>`).join("")}</dl><small>本地规则提供阅读线索，复杂嵌套与歧义需结合语境判断。</small></section>${d.message ? `<p class="learning-notice">${e(d.message)}</p>` : ""}<div class="learning-sources">${d.sources.map(s => `<span>${s.url ? `<a href="${e(s.url)}" target="_blank" rel="noopener noreferrer">${e(s.name)} ↗</a>` : e(s.name)}</span>`).join("")}</div></div>`;
+  }
   const parts = [...new Set(d.meanings.map(m => Insights.partOfSpeechLabel(m.partOfSpeech)).filter(Boolean))];
   const meta = `<div class="learning-meta">${d.phonetic ? `<span class="phonetic">${e(Insights.phoneticLabel(d.phonetic))}</span>` : ""}${parts.map(p => `<span class="pos-tag">${e(p)}</span>`).join("")}</div>`;
   const tags = d.tags.length ? `<div class="vocabulary-tags" title="ECDICT 参考词表标注；不等同于当年官方完整考试范围">${d.tags.map(t => `<span data-vocabulary-tag="${e(t.code)}">${e(t.label)}</span>`).join("")}<small>参考词表 · ECDICT</small></div>` : "";

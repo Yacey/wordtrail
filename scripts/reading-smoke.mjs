@@ -1,0 +1,150 @@
+// Isolated extension UI, local fixtures, controlled online translation and speech calls.
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "output/playwright");
+const temp = await fs.mkdtemp(path.join(os.tmpdir(), "wordtrail-reading-")), extensionPath = path.join(temp, "extension");
+await fs.cp(path.join(root, "dist/chromium"), extensionPath, { recursive: true });
+const manifestPath = path.join(extensionPath, "manifest.json"), manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+// Test pregrant avoids native permission automation; delivery still requests optional access.
+manifest.host_permissions = ["https://edge.microsoft.com/*", "https://api.dictionaryapi.dev/*"];
+await fs.writeFile(manifestPath, JSON.stringify(manifest));
+const sentence = "Although Chinese students may find this book difficult, they can understand its main ideas with practice.";
+const translated = "虽然中国学生可能觉得这本书很难，但通过练习，他们能理解其主要观点。";
+const server = http.createServer((req, res) => {
+  res.setHeader("Content-Type", "text/html;charset=utf-8");
+  res.end(`<!doctype html><html><head><title>Reading improvements</title></head><body style="font:24px/2 Georgia;padding:60px"><p>We are learning <strong id="chinese">Chinese</strong> every day.</p><p id="sentence">${sentence}</p><p id="short">It works well.</p><p id="phrase">We enjoy taking a quiet walk beside the river before breakfast</p><input id="private" value="secret text"></body></html>`);
+});
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+let context; const errors = [], checks = [], pass = title => { checks.push(title); console.log("PASS", title); };
+async function select(page, selector) {
+  await page.locator(selector).evaluate(element => {
+    const range = document.createRange(); range.selectNodeContents(element);
+    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  });
+  await page.locator("#wordtrail-capture .translation").waitFor();
+}
+try {
+  context = await chromium.launchPersistentContext(path.join(temp, "profile"), {
+    executablePath: process.env.WORDTRAIL_BROWSER_EXECUTABLE || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    headless: true, ignoreDefaultArgs: ["--disable-extensions"], args: ["--enable-unsafe-extension-debugging"], viewport: { width: 1280, height: 950 }
+  });
+  context.on("page", p => p.on("pageerror", e => errors.push(e.message)));
+  const cdp = await context.browser().newBrowserCDPSession(), { id } = await cdp.send("Extensions.loadUnpacked", { path: extensionPath });
+  const ext = `chrome-extension://${id}`, app = await context.newPage(); await app.goto(ext + "/app.html#settings");
+  await app.locator("#lookup-settings").waitFor();
+  const page = await context.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}`); await page.waitForTimeout(300);
+  await select(page, "#chinese");
+  assert.match(await page.locator("#wordtrail-capture .translation").textContent(), /中文|中国/);
+  const header = await page.locator("#wordtrail-capture header").boundingBox(), save = await page.locator("#wordtrail-capture .save").boundingBox();
+  assert.ok(save.y >= header.y && save.y + save.height <= header.y + header.height + 1);
+  await page.locator("#wordtrail-capture .lookup").evaluate(e => e.scrollTop = e.scrollHeight);
+  assert.ok(await page.locator("#wordtrail-capture .save").isVisible());
+  await page.locator("#wordtrail-capture .save").click(); await page.locator("#wordtrail-capture").getByText("✓ 已收藏").waitFor();
+  pass("Chinese 离线释义正常，收藏按钮紧邻顶部单词且不随详情滚动");
+
+  const runtime = await context.newCDPSession(page), worlds = [];
+  runtime.on("Runtime.executionContextCreated", e => worlds.push(e.context)); await runtime.send("Runtime.enable");
+  const world = worlds.find(w => w.origin === ext && w.auxData?.type === "isolated");
+  assert.ok(world, "Found the extension content-script world");
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: `globalThis.__speechCalls=[];speechSynthesis.speak=u=>{globalThis.__speechCalls.push({text:u.text,lang:u.lang,rate:u.rate});u.onstart?.();if(globalThis.__speechError)u.onerror?.({error:'voice-unavailable'});else u.onend?.();};speechSynthesis.cancel=()=>{};` });
+  await page.locator("#wordtrail-capture .speak").click();
+  const spoken = await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechCalls", returnByValue: true });
+  assert.equal(spoken.result.value[0].text, "Chinese"); assert.equal(spoken.result.value[0].lang, "en-US");
+  assert.equal(await page.locator("#wordtrail-capture .speak").getAttribute("aria-pressed"), "false");
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechError=true" });
+  await page.locator("#wordtrail-capture .speak").click(); await page.locator("#wordtrail-capture .status").getByText(/暂时无法朗读/).waitFor();
+  await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechError=false" });
+  pass("音标旁朗读按钮调用英语语音，结束恢复按钮，语音不可用时显示提示");
+  await page.keyboard.press("Escape"); await select(page, "#sentence");
+  assert.equal(await page.locator("#wordtrail-capture .term").textContent(), "句子翻译");
+  assert.equal(await page.locator("#wordtrail-capture .selected-text").textContent(), sentence);
+  assert.match(await page.locator("#wordtrail-capture .analysis").textContent(), /让步从句线索/);
+  assert.ok(!(await page.locator("#wordtrail-capture .lookup").textContent()).includes("本地词典未收录"));
+  await page.locator("#wordtrail-capture .speak").click();
+  const sentenceSpeech = await runtime.send("Runtime.evaluate", { contextId: world.id, expression: "globalThis.__speechCalls.at(-1).text", returnByValue: true });
+  assert.equal(sentenceSpeech.result.value, sentence);
+  const settingPage = context.waitForEvent("page"); await page.locator("#wordtrail-capture .open-settings").click();
+  const opened = await settingPage; await opened.waitForLoadState(); assert.ok(opened.url().endsWith("app.html#settings")); await opened.close();
+  pass("超过十个词的完整句子可划选、朗读及离线分析，并提供在线翻译设置入口");
+  const worker = context.serviceWorkers().find(w => w.url().startsWith(ext)) || await context.waitForEvent("serviceworker");
+  await worker.evaluate(({ sentence, translated }) => {
+    const original = globalThis.fetch; globalThis.__onlineCalls = [];
+    globalThis.fetch = async (input, options = {}) => {
+      const url = String(input); if (!url.startsWith("https:")) return original(input, options);
+      globalThis.__onlineCalls.push({ url, body: options.body });
+      if (!url.includes("edge.microsoft.com")) throw new Error("A sentence must not be sent to a headword API");
+      if (JSON.parse(options.body)[0] !== sentence && JSON.parse(options.body)[0] !== "It works well." && !JSON.parse(options.body)[0].includes("serendipity")) throw new Error("Unexpected selected text");
+      return new Response(JSON.stringify([{ translations: [{ text: translated, to: "zh-Hans" }] }]));
+    };
+  }, { sentence, translated });
+  await app.bringToFront(); await app.locator("#lookup-online").check(); await app.locator('#lookup-settings button[type="submit"]').click();
+  await app.getByText("词典设置已保存。下一次查询时生效。").waitFor();
+  await page.bringToFront(); await page.keyboard.press("Escape"); await select(page, "#sentence");
+  assert.equal(await page.locator("#wordtrail-capture .translation").textContent(), translated);
+  await fs.mkdir(out, { recursive: true });
+  const browser = /Edge/.test(process.env.WORDTRAIL_BROWSER_EXECUTABLE || "") ? "edge" : "chrome";
+  await page.screenshot({ path: path.join(out, `sentence-${browser}.png`), fullPage: true });
+  await page.locator("#wordtrail-capture .save").click(); await page.locator("#wordtrail-capture").getByText("✓ 已收藏").waitFor();
+  const calls = await worker.evaluate(() => globalThis.__onlineCalls);
+  assert.equal(calls.length, 1); assert.deepEqual(JSON.parse(calls[0].body), [sentence]);
+  pass("开启后整句自动翻译，保留大小写和标点，仅发送选中文字且不访问单词接口");
+  await page.keyboard.press("Escape"); await select(page, "#short");
+  assert.equal(await page.locator("#wordtrail-capture .translation").textContent(), translated);
+  await app.evaluate(async () => chrome.runtime.sendMessage({ channel: "wordtrail", type: "SET_LOOKUP_CONFIG", config: { onlineEnabled: false, provider: "edge" } }));
+  await page.keyboard.press("Escape"); await select(page, "#phrase");
+  assert.equal(await page.locator("#wordtrail-capture .term").textContent(), "句子翻译");
+  assert.ok(await page.locator("#wordtrail-capture .analysis").isVisible());
+  await app.evaluate(async () => chrome.runtime.sendMessage({ channel: "wordtrail", type: "SET_LOOKUP_CONFIG", config: { onlineEnabled: true, provider: "edge" } }));
+  pass("较短句子同样进入翻译流程");
+  await app.bringToFront(); await app.locator('[data-nav="library"]').click(); await app.locator("#search").fill("Although Chinese");
+  await app.locator("[data-edit]").click(); assert.match(await app.locator("#word-insights").textContent(), /主句候选/);
+  await app.locator('#word-dialog [data-close]').first().click(); await app.locator('[data-nav="settings"]').click();
+  const download = app.waitForEvent("download"); await app.locator("#export-json").click(); const file = await download;
+  const backup = path.join(out, `sentence-backup-${browser}.json`); await file.saveAs(backup);
+  const saved = JSON.parse(await fs.readFile(backup, "utf8")).data.words.find(w => w.text === sentence);
+  assert.equal(saved.sources[0].context, sentence); assert.equal(saved.meaning, translated); assert.ok(saved.insights.analysis.length);
+  const csvDownload = app.waitForEvent("download"); await app.locator("#export-csv").click();
+  const csv = await csvDownload, csvPath = path.join(out, `sentence-${browser}.csv`); await csv.saveAs(csvPath);
+  const csvText = await fs.readFile(csvPath, "utf8"); assert.ok(csvText.includes('句子分析')); assert.ok(csvText.includes('主句候选'));
+  await app.reload(); const state = await app.evaluate(async () => (await chrome.runtime.sendMessage({ channel: "wordtrail", type: "GET_STATE" })).data);
+  assert.equal(state.words.find(w => w.text === sentence).insights.kind, "sentence");
+  pass("句子译文、出处、分析在详情中可查看，JSON / CSV 与重开后保留");
+  const chineseWord = state.words.find(w => w.key === "chinese");
+  await app.evaluate(async word => chrome.runtime.sendMessage({ channel: "wordtrail", type: "REVIEW_WORD", id: word.id, expectedVersion: word.version, grade: "good" }), chineseWord);
+  await app.locator('[data-nav="library"]').click(); await app.locator("#search").fill("Chinese");
+  const chineseRow = app.locator(".word-row").filter({ has: app.locator('.term', { hasText: /^Chinese$/ }) });
+  assert.ok((await chineseRow.locator(".context-snippet").textContent()).includes("We are learning Chinese every day."));
+  assert.equal(await chineseRow.locator(".context-snippet mark").textContent(), "Chinese");
+  await app.screenshot({ path: path.join(out, `library-context-${browser}.png`), fullPage: true });
+  await app.locator("#library-transfer").click(); const shareEvent = app.waitForEvent("download"); await app.locator("#export-share").click();
+  const shareFile = await shareEvent, sharePath = path.join(out, `shared-wordbook-${browser}.json`); await shareFile.saveAs(sharePath);
+  const shared = JSON.parse(await fs.readFile(sharePath, "utf8")); assert.equal(shared.format, "wordtrail-wordbook");
+  assert.ok(shared.words.every(w => !("dueAt" in w) && !("reviews" in w) && !("stage" in w)));
+  shared.words.push({ text: "English", meaning: "英语", sources: [{ title: "Shared source", context: "We speak English at school.", url: "https://example.org/shared" }] });
+  const importPath = path.join(out, `shared-import-${browser}.json`); await fs.writeFile(importPath, JSON.stringify(shared));
+  await app.locator("#import-file").setInputFiles(importPath); await app.getByText("导入完成：新增 1 个，合并 2 个词。").waitFor();
+  let imported = await app.evaluate(async () => (await chrome.runtime.sendMessage({ channel: "wordtrail", type: "GET_STATE" })).data);
+  assert.equal(imported.words.find(w => w.key === "chinese").stage, 1); assert.equal(imported.words.find(w => w.key === "english").stage, 0);
+  await app.locator("#import-file").setInputFiles(importPath); await app.getByText("导入完成：新增 0 个，合并 3 个词。").waitFor();
+  imported = await app.evaluate(async () => (await chrome.runtime.sendMessage({ channel: "wordtrail", type: "GET_STATE" })).data);
+  assert.equal(imported.words.length, 3); assert.equal(imported.words.find(w => w.key === "chinese").sources.length, 1);
+  await app.locator("#search").fill("English"); assert.match(await app.locator(".context-snippet").textContent(), /We speak English at school/);
+  await app.setViewportSize({ width: 650, height: 950 }); assert.ok(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await app.setViewportSize({ width: 1280, height: 950 });
+  pass("单词本直接展示原句并突出单词，首页可导出分享词本及导入，去重保留自身复习进度");
+  const pdf = await context.newPage(); await pdf.goto(ext + "/pdf.html"); await pdf.locator("#pdf-file").setInputFiles(path.join(root, "examples/reading-sample.pdf"));
+  const pdfSentence = pdf.locator("#pdf-text span").filter({ hasText: "serendipity" }); await pdfSentence.waitFor();
+  await pdfSentence.evaluate(e => e.id = "pdf-sentence-reading"); await select(pdf, "#pdf-sentence-reading");
+  await pdf.locator("#wordtrail-capture .save").click(); await pdf.locator("#wordtrail-capture").getByText("✓ 已收藏").waitFor();
+  const pdfState = await app.evaluate(async () => (await chrome.runtime.sendMessage({ channel: "wordtrail", type: "GET_STATE" })).data);
+  const pdfSaved = pdfState.words.find(w => w.text.includes("A little serendipity")); assert.equal(pdfSaved.sources[0].page, 1);
+  assert.equal(pdfSaved.sources[0].title, "reading-sample.pdf"); assert.equal(pdfSaved.insights.kind, "sentence");
+  pass("PDF 整句翻译和收藏保留文件名、页码及分析");
+  assert.deepEqual(errors, []);
+  await fs.writeFile(path.join(out, `reading-results-${browser}.json`), JSON.stringify({ browser: context.browser().version(), checks, errors, services: "controlled responses; speech API invocation, not speaker output" }, null, 2));
+} finally { await context?.close(); server.close(); await fs.rm(temp, { recursive: true, force: true }); }

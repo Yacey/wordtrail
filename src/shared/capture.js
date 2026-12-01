@@ -28,6 +28,9 @@
       block = element;
       while (block?.parentElement && !["block", "list-item", "table-cell", "flex", "grid"].includes(getComputedStyle(block).display)) block = block.parentElement;
     }
+    if (block && !block.contains(selected.endContainer)) {
+      block = selected.commonAncestorContainer.nodeType === 1 ? selected.commonAncestorContainer : selected.commonAncestorContainer.parentElement;
+    }
     block ||= element || document.body;
     let full = block.textContent || selection.toString(), start = full.indexOf(selection.toString()), end = start + selection.toString().length;
     try {

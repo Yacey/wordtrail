@@ -9,18 +9,21 @@
     "url": "https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz",
     "tarSha256": "9b93831ae01771d02f360c1ebf3fe415ed2426a31f2201cb0943025c7403e79a"
   },
-  "entries": 76443,
-  "aliases": 31557,
-  "withExamples": 16646,
-  "withPhrases": 8328,
+  "selection": "all-readable-translated-entries-case-insensitive",
+  "sourceRows": 770611,
+  "shardPrefixLength": 2,
+  "entries": 759475,
+  "aliases": 250,
+  "withExamples": 21358,
+  "withPhrases": 9370,
   "tagCounts": {
-    "zk": 1555,
-    "gk": 3583,
-    "cet4": 3814,
-    "cet6": 5370,
-    "ky": 4787,
-    "toefl": 6958,
-    "gre": 7485,
-    "ielts": 4974
+    "zk": 1601,
+    "gk": 3674,
+    "cet4": 3846,
+    "cet6": 5406,
+    "ky": 4801,
+    "toefl": 6974,
+    "gre": 7504,
+    "ielts": 5040
   }
 }

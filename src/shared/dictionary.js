@@ -18,10 +18,11 @@
       return supplement;
     }
     async function shard(key) {
-      const initial = /^[a-z]/.test(key) ? key[0] : "_";
-      if (shards.has(initial)) return shards.get(initial);
-      const pending = fetcher(resourceUrl(`data/dictionary/${initial}.json`)).then(r => { if (!r.ok) throw new Error("本地词典未能载入，请重新加载插件。"); return r.json(); });
+      const initial = /^[a-z]{2}/.test(key) ? key.slice(0, 2) : /^[a-z]/.test(key) ? key[0] : "_";
+      if (shards.has(initial)) { const hit = shards.get(initial); shards.delete(initial); shards.set(initial, hit); return hit; }
+      const pending = fetcher(resourceUrl(`data/dictionary/${initial}.json`)).then(r => { if (r.status === 404) return { entries: {}, aliases: {} }; if (!r.ok) throw new Error("本地词典未能载入，请重新加载插件。"); return r.json(); });
       shards.set(initial, pending);
+      if (shards.size > 4) shards.delete(shards.keys().next().value);
       try { return await pending; } catch (error) { shards.delete(initial); throw error; }
     }
     async function localLookup(key) {
@@ -107,6 +108,7 @@
         if (!meaning) throw new Error("微软翻译没有返回有效释义。");
         return { meaning, source: { name: "Microsoft Translator", url: "https://azure.microsoft.com/products/ai-services/ai-translator" } };
       }
+      if (new TextEncoder().encode(text).length > 500) throw new Error("MyMemory 单次文本限 500 字节，请在设置中切换微软或谷歌翻译后重试长句。");
       const data = await request(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en%7Czh-CN`);
       if (!data || Number(data.responseStatus) !== 200 || data.quotaFinished) throw new Error("免费在线翻译额度已用完或暂时不可用，请稍后重试。");
       const meaning = data.responseData?.translatedText;
@@ -114,19 +116,26 @@
       return { meaning, source: { name: "MyMemory 机器翻译", url: "https://mymemory.translated.net/" } };
     }
     async function lookup(value, options = {}) {
-      const key = Core.normalizeTerm(value).key, config = { ...DEFAULT_CONFIG, ...options };
-      const fingerprint = JSON.stringify([key, config.onlineEnabled, config.provider, config.region, config.key]);
+      const term = Core.normalizeTerm(value), key = term.key, config = { ...DEFAULT_CONFIG, ...options };
+      const fingerprint = JSON.stringify([term.text, config.onlineEnabled, config.provider, config.region, config.key]);
       if (cache.has(fingerprint)) { const hit = cache.get(fingerprint); if (now() - hit.fetchedAt < 86400000) return hit; cache.delete(fingerprint); }
       if (inFlight.has(fingerprint)) return inFlight.get(fingerprint);
       const pending = (async () => {
-        let result = await localLookup(key);
+        const sentence = Core.selectionKind(term.text) === "sentence";
+        let result = sentence ? null : await localLookup(key);
+        if (sentence || (!result.meaning && /\s/.test(term.text))) {
+          result = Insights.clean({ kind: "sentence", analysis: Insights.analyzeSentence(term.text), status: "partial",
+            needsOnline: !config.onlineEnabled, fetchedAt: now(),
+            message: config.onlineEnabled ? "" : "整句翻译需要联网，请在设置中开启在线翻译。仅发送你选中的文字，句子阅读提示可离线查看。" });
+        }
         if (!config.onlineEnabled) return result;
         const errors = [];
-        const jobs = [englishLookup(result.lemma || key).then(extra => { if (extra) result = Insights.merge(result, extra); })];
-        if (!result.meaning || config.provider !== "mymemory") jobs.push(translate(key, config).then(t => { result = Insights.merge(result, { meaning: t.meaning, sources: [t.source], fetchedAt: now() }); }));
+        // Free Dictionary is a headword API; never send a selected sentence to it.
+        const jobs = Core.selectionKind(term.text) === "word" ? [englishLookup(result.lemma || key).then(extra => { if (extra) result = Insights.merge(result, extra); })] : [];
+        if (!result.meaning || config.provider !== "mymemory") jobs.push(translate(term.text, config).then(t => { result = Insights.merge(result, { meaning: t.meaning, sources: [t.source], fetchedAt: now() }); }));
         const outcomes = await Promise.allSettled(jobs);
         for (const outcome of outcomes) if (outcome.status === "rejected") errors.push(outcome.reason?.message || "在线补充失败，已保留本地释义。");
-        result.message = errors.length ? [...new Set(errors)].join(" ") : result.meaning ? "" : "未找到中文释义，可稍后重试或查询外部词典。";
+        result.message = errors.length ? [...new Set(errors)].join(" ") : result.meaning ? "" : "未找到译文，可稍后重试或切换翻译服务。";
         result.status = result.meaning ? "ready" : result.meanings.length ? "partial" : "unavailable";
         result.fetchedAt = now();
         if (result.meaning && !errors.length) { cache.set(fingerprint, result); if (cache.size > 100) cache.delete(cache.keys().next().value); }

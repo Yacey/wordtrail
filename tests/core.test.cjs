@@ -9,8 +9,8 @@ let nextId = 0;
 function act(state, a, now = t0) { return C.applyAction(state, a, now, () => `test-${++nextId}`); }
 function seed(text = 'serendipity') { return act(C.emptyState(), { type: 'SAVE_WORD', text, meaning: '不期而遇的美好', source: { title: 'A quiet discovery', url: 'https://example.org/story', context: 'A little serendipity changed our plans.' } }).state; }
 test('normalizes words, preserves display case and rejects unsafe/long selections', () => {
-  assert.deepEqual(C.normalizeTerm('  “Don’t   give up!”  '), { text: "Don't give up", key: "don't give up" });
-  for (const s of ['<script>', '中文', '1234', 'a '.repeat(9), 'x'.repeat(81)]) assert.throws(() => C.normalizeTerm(s));
+  assert.deepEqual(C.normalizeTerm('  “Don’t   give up!”  '), { text: "Don't give up!", key: "don't give up" });
+  for (const s of ['<script>', '中文', '1234', 'a '.repeat(301), 'x'.repeat(81)]) assert.throws(() => C.normalizeTerm(s));
 });
 test('six good recalls fall on cumulative days 1,2,4,7,15,30, then maintain', () => {
   let word = seed().words[0], now = t0;
@@ -67,6 +67,32 @@ test('invalid imports/settings fail atomically and source links are safe', () =>
   assert.throws(() => C.validateSettings({ schedule: [1, 4, 3] }));
   assert.equal(C.cleanSource({ url: 'javascript:alert(1)' }).url, '');
   assert.equal(C.cleanSource({ url: 'https://example.org/x#page=2' }).url, 'https://example.org/x#page=2');
+});
+test('shared wordbooks start new words fresh and merge contexts without changing personal progress or edits', () => {
+  let state = seed('learn'), old = state.words[0];
+  state = act(state, { type: 'REVIEW_WORD', id: old.id, expectedVersion: old.version, grade: 'good' }).state;
+  const before = structuredClone(state.words[0]);
+  const share = { format: 'wordtrail-wordbook', version: 1, words: [
+    { text: 'learn', meaning: '对方的理解', note: '对方笔记', sources: [{ title: 'Shared reading', context: 'We learn from each other.', url: 'https://example.org/shared' }], dueAt: 999999999999, stage: 6 },
+    { text: 'Chinese', meaning: '中文', sources: [{ title: 'A book', context: 'We are learning Chinese.' }], stage: 6, reviews: [{ at: t0, grade: 'good' }] }
+  ] };
+  const imported = act(state, { type: 'IMPORT_BACKUP', backup: share }, t0 + 100);
+  assert.deepEqual(imported.result, { added: 1, merged: 1 });
+  const merged = imported.state.words.find(w => w.key === 'learn'), fresh = imported.state.words.find(w => w.key === 'chinese');
+  assert.equal(merged.meaning, before.meaning); assert.equal(merged.dueAt, before.dueAt); assert.equal(merged.stage, before.stage); assert.deepEqual(merged.reviews, before.reviews);
+  assert.equal(merged.sources.length, 2); assert.equal(fresh.stage, 0); assert.equal(fresh.dueAt, t0 + 100); assert.deepEqual(fresh.reviews, []);
+  const again = act(imported.state, { type: 'IMPORT_BACKUP', backup: share }, t0 + 200);
+  assert.equal(again.state.words.length, 2); assert.equal(again.state.words.find(w => w.key === 'learn').sources.length, 2);
+  assert.equal(again.state.words.find(w => w.key === 'learn').dueAt, before.dueAt);
+  assert.deepEqual(again.state.settings, state.settings);
+});
+test('malformed shared wordbooks fail atomically and imported content keeps safe source and insight bounds', () => {
+  const state = seed(), snapshot = JSON.stringify(state);
+  assert.throws(() => act(state, { type: 'IMPORT_BACKUP', backup: { format: 'wordtrail-wordbook', version: 1, words: [{ text: 'valid' }, { text: '<script>' }] } }));
+  assert.equal(JSON.stringify(state), snapshot);
+  const result = act(state, { type: 'IMPORT_BACKUP', backup: { format: 'wordtrail-wordbook', version: 1, words: [{ text: 'learn', sources: [{ title: 'Unsafe source', url: 'javascript:alert(1)', context: '<img src=x onerror=alert(1)>' }], insights: { sources: [{ url: 'javascript:alert(1)' }] } }] } });
+  const imported = result.state.words.find(w => w.key === 'learn');
+  assert.equal(imported.sources[0].url, ''); assert.equal(imported.insights.sources[0].url, '');
 });
 test('extracts the complete selected sentence, including repeated word occurrences', () => {
   const full = 'We tried it yesterday. Today serendipity brought us together. Tomorrow is another day.';
