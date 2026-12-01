@@ -39,12 +39,38 @@
     if (perfect && value.meanings.some(m => partOfSpeech(m.partOfSpeech) === "及物动词")) patterns.push({ label: "被动结构", text: `be + ${perfect}` });
     return patterns;
   }
+  function analyzeSentence(value) {
+    const input = text(value, 2000), result = [];
+    const add = (label, content) => { if (content) result.push({ label, text: content }); };
+    const relations = { "even though": "让步", although: "让步", though: "让步", because: "原因", unless: "条件", if: "条件", "even if": "让步条件", when: "时间", while: "时间或对比", after: "时间", before: "时间", once: "时间或条件", since: "时间或原因", whereas: "对比", "so that": "目的或结果" };
+    let main = input;
+    const leading = input.match(/^(even though|even if|although|though|because|unless|if|when|while|after|before|once|since)\b([^,;]+)[,;]\s*(.+)$/i);
+    if (leading) { add(`${relations[leading[1].toLowerCase()]}从句线索`, leading[1] + leading[2]); main = leading[3]; }
+    const inserted = main.match(/,\s*((?:which|who|whom|whose)\b[^,]+),/i);
+    if (inserted) { add("插入的定语从句线索", inserted[1]); main = main.replace(inserted[0], " "); }
+    const trailing = main.match(/\s+(because|even though|although|though|unless|if|whereas|so that)\s+(.+)/i);
+    if (trailing) { add(`${relations[trailing[1].toLowerCase()]}从句线索`, trailing[1] + " " + trailing[2]); main = main.slice(0, trailing.index); }
+    if (leading || inserted || trailing) add("主句候选", main.trim());
+    const connectors = [...new Set((input.match(/\b(?:that|which|who|whom|whose|where|whether)\b/gi) || []).map(x => x.toLowerCase()))];
+    if (connectors.length) add("连接词提示", `${connectors.join(" / ")} 可能连接修饰或补充说明；that 也可引导宾语、同位语从句，需结合前后词义判断。`);
+    const participle = "(?:[a-z]+ed|known|given|seen|taken|made|written|shown|built|found|told|done|sent|kept|read|brought|left|put|set)";
+    const passive = input.match(new RegExp(`\\b(?:am|is|are|was|were|be|been|being)\\s+(?:not\\s+)?(?:[a-z]+ly\\s+)?${participle}\\b`, "i"));
+    if (passive) add("可能的被动结构", `${passive[0]}：be + 过去分词，关注动作的承受者；分词也可能表示状态。`);
+    const perfect = input.match(new RegExp(`\\b(?:have|has|had)\\s+(?:not\\s+)?(?:been\\s+)?${participle}\\b`, "i"));
+    if (perfect) add("完成时线索", `${perfect[0]}：have / has / had + 过去分词，结合时间状语理解。`);
+    const modal = input.match(/\b(?:can|could|may|might|must|should|would|will)\s+(?:not\s+)?[a-z]+\b/i);
+    if (modal) add("情态结构", `${modal[0]}：注意能力、可能性、建议或义务等语气。`);
+    if (!result.length) add("阅读顺序", "先找主语与谓语，再看宾语或补语；介词短语、插入语等修饰成分可以稍后读。本段未识别出可靠的从句边界。");
+    return result.slice(0, 8);
+  }
   function clean(value) {
     if (!value || typeof value !== "object") return null;
     return {
+      kind: value.kind === "sentence" ? "sentence" : "word", needsOnline: !!value.needsOnline,
+      analysis: list(value.analysis, 8, x => ({ label: text(x.label, 60), text: text(x.text, 2000) })).filter(x => x.text),
       lemma: text(value.lemma, 80), phonetic: text(value.phonetic, 150),
       tags: cleanTags(value.tags),
-      meaning: text(value.meaning, 1000),
+      meaning: text(value.meaning, 4000),
       meanings: list(value.meanings, 12, m => ({ partOfSpeech: partOfSpeech(m.partOfSpeech), meaning: text(m.meaning), definition: text(m.definition) })),
       forms: list(value.forms, 12, f => ({ label: text(f.label, 40), text: text(f.text, 100) })).filter(f => f.text),
       examples: list(value.examples, 6, x => ({ text: text(x.text, 1500), translation: text(x.translation, 1500), source: text(x.source, 100), url: url(x.url), license: text(x.license, 80), licenseUrl: url(x.licenseUrl) })).filter(x => x.text),
@@ -58,7 +84,10 @@
   function merge(base, extra) {
     base = clean(base) || clean({}); extra = clean(extra) || clean({});
     const unique = (a, b, key, max) => { const seen = new Set(); return [...b, ...a].filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, max); };
-    const result = { ...base, lemma: extra.lemma || base.lemma, phonetic: extra.phonetic || base.phonetic, meaning: extra.meaning || base.meaning,
+    const result = { ...base, kind: base.kind === "sentence" || extra.kind === "sentence" ? "sentence" : "word",
+      needsOnline: extra.meaning ? false : extra.needsOnline || base.needsOnline,
+      analysis: extra.analysis.length ? extra.analysis : base.analysis,
+      lemma: extra.lemma || base.lemma, phonetic: extra.phonetic || base.phonetic, meaning: extra.meaning || base.meaning,
       meanings: unique(base.meanings, extra.meanings, m => JSON.stringify(m), 12),
       forms: extra.forms.length ? extra.forms : base.forms,
       tags: cleanTags([...base.tags, ...extra.tags]),
@@ -70,6 +99,6 @@
     result.status = result.meaning ? "ready" : result.meanings.length ? "partial" : "unavailable";
     return result;
   }
-  root.WordTrailInsights = { clean, merge, partOfSpeech, partOfSpeechLabel, phoneticLabel, cleanTags, dictionaryLinks, verbPatterns };
+  root.WordTrailInsights = { clean, merge, partOfSpeech, partOfSpeechLabel, phoneticLabel, cleanTags, dictionaryLinks, verbPatterns, analyzeSentence };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WordTrailInsights;
 })(globalThis);

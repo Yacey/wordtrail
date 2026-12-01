@@ -27,6 +27,51 @@ test('offline lookup provides Chinese, POS, real forms, examples, related phrase
   const phrase = await engine.lookup('look up'); assert.ok(phrase.meaning);
   assert.equal(calls.length, 0);
 });
+test('expanded dictionary retains capitalized headwords, uncommon vocabulary and unfiltered phrases offline', async () => {
+  const { engine, calls } = service(() => { throw new Error('No network is allowed'); });
+  for (const [word, expected] of [['Chinese', /中国|中文/], ['English', /英语/], ['British', /英国/], ['photosynthesis', /光合作用/], ['mitochondrion', /线粒体/]]) {
+    const entry = await engine.lookup(word); assert.match(entry.meaning, expected, word);
+    assert.equal((await engine.lookup(word.toUpperCase())).meaning, entry.meaning);
+  }
+  const metadata = JSON.parse(await fs.readFile(path.join(dataRoot, 'data/dictionary/metadata.json')));
+  assert.ok(metadata.entries > 700000); assert.equal(metadata.selection, 'all-readable-translated-entries-case-insensitive');
+  assert.equal((await engine.lookup('qxzunknownword')).status, 'unavailable');
+  assert.equal((await engine.lookup('éxampleword')).status, 'unavailable');
+  assert.equal(calls.length, 0);
+});
+test('sentences retain case and punctuation, translate only selected text, and never call a headword API', async () => {
+  const sentence = 'Although Chinese students may find this book difficult, they can understand its main ideas with practice.';
+  const { engine, calls } = service((url, options) => {
+    assert.ok(!url.includes('dictionaryapi.dev'));
+    assert.deepEqual(JSON.parse(options.body), [sentence]);
+    return response([{ translations: [{ text: '虽然中国学生可能觉得这本书很难，但通过练习，他们能理解其主要观点。', to: 'zh-Hans' }] }]);
+  });
+  const offline = await engine.lookup(sentence);
+  assert.equal(offline.kind, 'sentence'); assert.equal(offline.needsOnline, true);
+  assert.ok(offline.analysis.some(x => x.label.includes('让步'))); assert.ok(offline.analysis.some(x => x.label === '主句候选'));
+  assert.equal(calls.length, 0); assert.ok(!offline.message.includes('本地词典未收录'));
+  const online = await engine.lookup(sentence, { onlineEnabled: true, provider: 'edge' });
+  assert.match(online.meaning, /中国学生/); assert.equal(online.kind, 'sentence'); assert.equal(online.needsOnline, false);
+  assert.equal(calls.length, 1); assert.ok(online.analysis.length);
+  const google = service(url => { assert.ok(!url.includes('dictionaryapi.dev')); assert.ok(url.includes(encodeURIComponent(sentence))); return response([[['测试整句译文', sentence]], null, 'en']); });
+  assert.equal((await google.engine.lookup(sentence, { onlineEnabled: true, provider: 'google' })).meaning, '测试整句译文');
+  assert.equal(google.calls.length, 1);
+});
+test('long selected passages survive backup with analysis and respect input and translation service limits', async () => {
+  const sentence = 'The book that I bought yesterday is useful because it explains how people learn new languages.';
+  const normalized = Core.normalizeTerm(sentence); assert.equal(normalized.text, sentence);
+  assert.equal(Core.selectionKind(sentence), 'sentence');
+  assert.throws(() => Core.normalizeTerm('word '.repeat(301)));
+  assert.throws(() => Core.normalizeTerm('a '.repeat(10) + 'x'.repeat(2000)));
+  const offline = await service(() => { throw new Error('offline'); }).engine.lookup(sentence);
+  let state = Core.applyAction(Core.emptyState(), { type: 'SAVE_WORD', text: sentence, source: { title: 'Book', context: sentence } }).state;
+  state = Core.applyAction(state, { type: 'APPLY_INSIGHTS', id: state.words[0].id, insights: offline }).state;
+  const restored = Core.applyAction(Core.emptyState(), { type: 'IMPORT_BACKUP', backup: { format: 'wordtrail-backup', version: 1, data: state } }).state;
+  assert.equal(restored.words[0].text, sentence); assert.deepEqual(restored.words[0].insights.analysis, offline.analysis);
+  const { engine, calls } = service(() => { throw new Error('Oversized MyMemory input must not be sent'); });
+  const long = await engine.lookup('This sentence contains many familiar words. '.repeat(15), { onlineEnabled: true, provider: 'mymemory' });
+  assert.match(long.message, /500 字节/); assert.equal(calls.length, 0);
+});
 test('Microsoft free service uses the observed Edge format without credentials or any document context', async () => {
   const { engine, calls } = service((url, options) => {
     if (url.includes('dictionaryapi.dev')) return response({ title: 'No Definitions Found' }, 404);

@@ -9,15 +9,24 @@
   });
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const trim = (value, max = 1000) => String(value ?? "").trim().slice(0, max);
+  const MAX_TEXT = 2000, MAX_WORDS = 300;
   function normalizeTerm(value) {
-    const text = trim(value, 200).normalize("NFKC").replace(/[‘’]/g, "'")
-      .replace(/[‐‑–]/g, "-").replace(/^[\s.,;:!?"“”()[\]{}]+|[\s.,;:!?"“”()[\]{}]+$/g, "")
+    let text = String(value ?? "").trim().normalize("NFKC").replace(/[‘’]/g, "'")
+      .replace(/[‐‑–]/g, "-").replace(/^[\s"“”]+|[\s"“”]+$/g, "")
       .replace(/\s+/g, " ");
-    if (!text || text.length > 80 || text.split(" ").length > 8 ||
-      !/^[\p{Script=Latin}\p{M}][\p{Script=Latin}\p{M}\s'-]*$/u.test(text)) {
-      throw new Error("请选择一个英语单词或不超过 8 个词的短语（最多 80 个字符）。");
+    const words = text.match(/[\p{Script=Latin}\p{M}]+(?:['-][\p{Script=Latin}\p{M}]+)*/gu) || [];
+    if (words.length === 1) text = text.replace(/^[\s.,;:!?()[\]{}]+|[\s.,;:!?()[\]{}]+$/g, "");
+    if (!words.length || text.length > MAX_TEXT || words.length > MAX_WORDS || (words.length === 1 && text.length > 80) ||
+      !/^[\p{Script=Latin}\p{M}\p{N}\s.,;:!?'"“”()[\]{}—\-/%&$€£+=…]+$/u.test(text)) {
+      throw new Error(`请选择英语单词、短语或句子（最多 ${MAX_TEXT} 字符、${MAX_WORDS} 个词）。`);
     }
-    return { text, key: text.toLocaleLowerCase("en-US") };
+    const key = text.replace(/^[\s.,;:!?"“”()[\]{}]+|[\s.,;:!?"“”()[\]{}]+$/g, "").toLocaleLowerCase("en-US");
+    return { text, key };
+  }
+  function selectionKind(value) {
+    const words = String(value).trim().split(/\s+/);
+    if (words.length === 1 && !/[.!?;,:\d]/.test(value)) return "word";
+    return words.length > 8 || /[.!?;,:]/.test(value) ? "sentence" : "phrase";
   }
   function safeUrl(value) {
     try { const u = new URL(value); return ["https:", "http:"].includes(u.protocol) ? u.href : ""; }
@@ -87,7 +96,7 @@
     if (raw.sources && (!Array.isArray(raw.sources) || raw.sources.length > 100)) throw new Error("备份中的来源格式无效。");
     const reviews = Array.isArray(raw.reviews) ? raw.reviews.filter(r => r && Number.isFinite(r.at) && r.at >= 0 && r.at <= 8640000000000000 && ["again", "hard", "good"].includes(r.grade)).slice(-100).map(r => ({ at: r.at, grade: r.grade })) : [];
     const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
-    return { id, ...term, meaning: trim(raw.meaning), note: trim(raw.note, 4000),
+    return { id, ...term, meaning: trim(raw.meaning, 4000), note: trim(raw.note, 4000),
       meaningSource: raw.meaningSource === "auto" ? "auto" : "manual", insights: Insights.clean(raw.insights),
       createdAt: raw.createdAt, updatedAt: raw.updatedAt, dueAt: raw.dueAt,
       stage: Math.min(raw.stage, settings.schedule.length), version: count(raw.version) + 1,
@@ -95,7 +104,14 @@
       reviewCount: Math.max(count(raw.reviewCount), reviews.length), lapses: count(raw.lapses),
       sources: mergeSources([], raw.sources || []), reviews };
   }
-  function parseBackup(backup, idFactory) {
+  function parseBackup(backup, idFactory, now = Date.now()) {
+    if (backup?.format === "wordtrail-wordbook" && backup.version === 1) {
+      if (!Array.isArray(backup.words) || backup.words.length > 10000) throw new Error("分享词本格式无效（最多 10,000 条）。");
+      const settings = validateSettings();
+      const words = backup.words.map(raw => checkedWord({ ...raw, createdAt: now, updatedAt: now, dueAt: now, stage: 0,
+        reviews: [], reviewCount: 0, lapses: 0, version: 0, lastReviewedAt: null }, settings, idFactory()));
+      return { settings, words, shared: true };
+    }
     if (!backup || backup.format !== "wordtrail-backup" || backup.version !== 1 || !backup.data ||
       !Array.isArray(backup.data.words) || backup.data.words.length > 10000) throw new Error("请选择拾词导出的 JSON 备份（最多 10,000 个词）。");
     const settings = validateSettings(backup.data.settings);
@@ -114,12 +130,12 @@
         const existing = state.words.find(w => w.key === term.key);
         if (existing) {
           existing.sources = mergeSources(existing.sources, [source]);
-          if (!existing.meaning && action.meaning) existing.meaning = trim(action.meaning);
+          if (!existing.meaning && action.meaning) existing.meaning = trim(action.meaning, 4000);
           existing.updatedAt = now; existing.version++;
           result = { word: existing, duplicate: true };
         } else {
           if (state.words.length >= 10000) throw new Error("单词本已达到 10,000 个词，请先导出整理。");
-          const word = { id: idFactory(), ...term, meaning: trim(action.meaning), note: trim(action.note, 4000),
+          const word = { id: idFactory(), ...term, meaning: trim(action.meaning, 4000), note: trim(action.note, 4000),
             meaningSource: action.meaning && action.meaningSource !== "auto" ? "manual" : "auto", insights: null,
             createdAt: now, updatedAt: now, version: 1, dueAt: now, stage: 0, lastReviewedAt: null,
             reviewCount: 0, lapses: 0, reviews: [], sources: mergeSources([], [source]) };
@@ -130,8 +146,8 @@
       case "UPDATE_WORD": {
         const w = state.words[index()];
         if (action.expectedVersion != null && w.version !== action.expectedVersion) throw new Error("这个单词刚在其他页面更新，请刷新后再编辑。");
-        if (trim(action.meaning) !== w.meaning) w.meaningSource = "manual";
-        w.meaning = trim(action.meaning); w.note = trim(action.note, 4000); w.updatedAt = now; w.version++;
+        if (trim(action.meaning, 4000) !== w.meaning) w.meaningSource = "manual";
+        w.meaning = trim(action.meaning, 4000); w.note = trim(action.note, 4000); w.updatedAt = now; w.version++;
         result = { word: w }; break;
       }
       case "APPLY_INSIGHTS": {
@@ -158,13 +174,20 @@
         state.words.forEach(w => { w.stage = Math.min(w.stage, state.settings.schedule.length); });
         break;
       case "IMPORT_BACKUP": {
-        const incoming = parseBackup(action.backup, idFactory);
+        const incoming = parseBackup(action.backup, idFactory, now);
         let added = 0, merged = 0;
         for (const w of incoming.words) {
           const i = state.words.findIndex(x => x.key === w.key);
           if (i < 0) { state.words.push({ ...w, stage: Math.min(w.stage, state.settings.schedule.length) }); added++; }
           else {
-            const old = state.words[i], newer = w.updatedAt > old.updatedAt ? w : old;
+            const old = state.words[i];
+            if (incoming.shared) {
+              state.words[i] = { ...old, meaning: old.meaning || w.meaning, note: old.note || w.note, meaningSource: old.meaning ? old.meaningSource : w.meaningSource,
+                insights: old.insights ? Insights.merge(w.insights, old.insights) : w.insights,
+                sources: mergeSources(old.sources, w.sources), updatedAt: now, version: old.version + 1 };
+              merged++; continue;
+            }
+            const newer = w.updatedAt > old.updatedAt ? w : old;
             state.words[i] = { ...newer, id: old.id, stage: Math.min(newer.stage, state.settings.schedule.length),
               sources: mergeSources(old.sources, w.sources), version: Math.max(old.version, w.version) + 1 };
             merged++;
@@ -185,7 +208,7 @@
     return { total: state.words.length, due: due.length, newToday: state.words.filter(w => localDate(w.createdAt) === today).length,
       reviewedToday, longTerm: state.words.filter(w => w.stage >= state.settings.schedule.length).length };
   }
-  root.WordTrail = { DAY, DEFAULT_SETTINGS, emptyState, normalizeTerm, safeUrl, cleanSource, mergeSources,
+  root.WordTrail = { DAY, MAX_TEXT, MAX_WORDS, DEFAULT_SETTINGS, emptyState, normalizeTerm, selectionKind, safeUrl, cleanSource, mergeSources,
     validateSettings, scheduleReview, applyAction, parseBackup, localDate, stats, addDays };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WordTrail;
 })(globalThis);
