@@ -63,11 +63,24 @@
     if (!result.length) add("阅读顺序", "先找主语与谓语，再看宾语或补语；介词短语、插入语等修饰成分可以稍后读。本段未识别出可靠的从句边界。");
     return result.slice(0, 8);
   }
+  function cleanSyntax(value) {
+    if (!value || !["local", "textrazor", "stanza"].includes(value.provider)) return null;
+    const input = text(value.text, 2000), tokens = Array.isArray(value.tokens) ? value.tokens.slice(0, 600) : [];
+    if (!input || (value.provider !== "local" && !tokens.length)) return null;
+    if (tokens.some(t => !t || !Number.isInteger(t.start) || !Number.isInteger(t.end) || t.start < 0 || t.end <= t.start || t.end > input.length ||
+      !Number.isInteger(t.head) || t.head < -1 || t.head >= tokens.length)) return null;
+    return { provider: value.provider, text: input, model: text(value.model, 120),
+      tokens: tokens.map(t => ({ text: input.slice(t.start, t.end), lemma: text(t.lemma, 100), pos: text(t.pos, 30), relation: text(t.relation, 50), head: t.head, start: t.start, end: t.end })),
+      sentences: list(value.sentences, 30, s => ({ tree: text(s.tree, 20000) })).filter(s => s.tree),
+      notes: list(value.notes, 12, n => ({ label: text(n.label, 80), text: text(n.text, 2000) })).filter(n => n.text),
+      fetchedAt: Number.isFinite(value.fetchedAt) ? value.fetchedAt : 0 };
+  }
   function clean(value) {
     if (!value || typeof value !== "object") return null;
     return {
       kind: value.kind === "sentence" ? "sentence" : "word", needsOnline: !!value.needsOnline,
       analysis: list(value.analysis, 8, x => ({ label: text(x.label, 60), text: text(x.text, 2000) })).filter(x => x.text),
+      syntax: cleanSyntax(value.syntax),
       lemma: text(value.lemma, 80), phonetic: text(value.phonetic, 150),
       tags: cleanTags(value.tags),
       meaning: text(value.meaning, 4000),
@@ -87,6 +100,7 @@
     const result = { ...base, kind: base.kind === "sentence" || extra.kind === "sentence" ? "sentence" : "word",
       needsOnline: extra.meaning ? false : extra.needsOnline || base.needsOnline,
       analysis: extra.analysis.length ? extra.analysis : base.analysis,
+      syntax: extra.syntax || base.syntax,
       lemma: extra.lemma || base.lemma, phonetic: extra.phonetic || base.phonetic, meaning: extra.meaning || base.meaning,
       meanings: unique(base.meanings, extra.meanings, m => JSON.stringify(m), 12),
       forms: extra.forms.length ? extra.forms : base.forms,
@@ -99,6 +113,6 @@
     result.status = result.meaning ? "ready" : result.meanings.length ? "partial" : "unavailable";
     return result;
   }
-  root.WordTrailInsights = { clean, merge, partOfSpeech, partOfSpeechLabel, phoneticLabel, cleanTags, dictionaryLinks, verbPatterns, analyzeSentence };
+  root.WordTrailInsights = { clean, merge, partOfSpeech, partOfSpeechLabel, phoneticLabel, cleanTags, dictionaryLinks, verbPatterns, analyzeSentence, cleanSyntax };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WordTrailInsights;
 })(globalThis);

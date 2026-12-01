@@ -2,13 +2,13 @@
   "name": "wordtrail-extension",
   "version": "1.1.1",
   "wordtrail": {
-    "buildNumber": 3
+    "buildNumber": 4
   },
   "private": true,
   "description": "拾词 · 网页与 PDF 划词、语境收藏和间隔复习",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/core.test.cjs tests/connection.test.mjs tests/dictionary.test.cjs tests/background-insights.test.cjs tests/lookup-presentation.test.cjs",
+    "test": "node --test tests/core.test.cjs tests/connection.test.mjs tests/dictionary.test.cjs tests/background-insights.test.cjs tests/lookup-presentation.test.cjs tests/syntax.test.cjs",
     "check": "node scripts/check.mjs",
     "test:browser": "node scripts/smoke.mjs",
     "test:startup": "node scripts/startup-smoke.mjs",
@@ -19,7 +19,8 @@
     "test:git": "node --test tests/git-workflow.test.mjs",
     "test:insights": "node scripts/insights-smoke.mjs",
     "test:hover": "node scripts/hover-smoke.mjs",
-    "test:reading": "node scripts/reading-smoke.mjs"
+    "test:reading": "node scripts/reading-smoke.mjs",
+    "test:syntax": "node scripts/syntax-smoke.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "5.6.205"

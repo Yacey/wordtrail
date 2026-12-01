@@ -15,6 +15,7 @@ async function files(dir, prefix = "", sourceOnly = false) {
   const result = [];
   for (const entry of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name === ".DS_Store") continue;
+    if (sourceOnly && ([".venv", "__pycache__", "stanza_resources"].includes(entry.name) || /^\.env(?:\.|$)/.test(entry.name) && entry.name !== ".env.example")) continue;
     if (sourceOnly && !prefix && ["node_modules", "dist", "output", "releases", ".git"].includes(entry.name)) continue;
     const name = prefix + entry.name, file = path.join(dir, entry.name);
     if (entry.isDirectory()) result.push(...await files(file, name + "/", sourceOnly));
@@ -41,7 +42,7 @@ for (const [browser, name] of [["chromium", "chrome-edge"], ["firefox", "firefox
   if (manifest.version !== extensionVersion) throw new Error("构建版本与项目不一致，请先重新构建。");
   const entries = await files(path.join(root, "dist", browser));
   entries.push({ name: "INSTALL.md", data: Buffer.from(await fs.readFile(path.join(root, "README.md"))) });
-  for (const file of ["README.md", "CONTRIBUTING.md", "VERSIONING.md", "CHANGELOG.md", "PRIVACY.md", "LICENSE", "docs/TESTING.md", "docs/验收指南.md", "docs/翻译服务调研.md", "docs/词典数据说明.md", "docs/review.png", "docs/learning-details.png", "examples/reading-sample.pdf"]) entries.push({ name: file, data: await fs.readFile(path.join(root, file)) });
+  for (const file of ["README.md", "CONTRIBUTING.md", "VERSIONING.md", "CHANGELOG.md", "PRIVACY.md", "LICENSE", "docs/TESTING.md", "docs/验收指南.md", "docs/翻译服务调研.md", "docs/词典数据说明.md", "docs/review.png", "docs/learning-details.png", "examples/reading-sample.pdf", "services/stanza/README.md"]) entries.push({ name: file, data: await fs.readFile(path.join(root, file)) });
   await fs.writeFile(artifact, zip(entries)); console.log(artifact);
 }
 const manifestFix = path.join(releases, `wordtrail-chrome-edge-manifest-fix-${archiveVersion}.zip`);
@@ -53,3 +54,10 @@ console.log(manifestFix);
 const source = await files(root, "", true);
 await fs.writeFile(path.join(releases, `wordtrail-source-${archiveVersion}.zip`), zip(source));
 console.log(path.join(releases, `wordtrail-source-${archiveVersion}.zip`));
+const stanzaFiles = ["README.md", "requirements.txt", "server.py"];
+const companion = [];
+for (const file of stanzaFiles) companion.push({ name: `services/stanza/${file}`, data: await fs.readFile(path.join(root, "services/stanza", file)) });
+companion.push({ name: "README.md", data: await fs.readFile(path.join(root, "services/stanza/README.md")) });
+companion.push({ name: "LICENSE", data: await fs.readFile(path.join(root, "LICENSE")) });
+const companionPath = path.join(releases, `wordtrail-stanza-service-${archiveVersion}.zip`);
+await fs.writeFile(companionPath, zip(companion)); console.log(companionPath);
