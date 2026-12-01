@@ -15,6 +15,7 @@ async function files(dir, prefix = "", sourceOnly = false) {
   const result = [];
   for (const entry of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name === ".DS_Store") continue;
+    if (sourceOnly && ([".venv", "__pycache__", "stanza_resources"].includes(entry.name) || /^\.env(?:\.|$)/.test(entry.name) && entry.name !== ".env.example")) continue;
     if (sourceOnly && !prefix && ["node_modules", "dist", "output", "releases", ".git"].includes(entry.name)) continue;
     const name = prefix + entry.name, file = path.join(dir, entry.name);
     if (entry.isDirectory()) result.push(...await files(file, name + "/", sourceOnly));
@@ -28,8 +29,9 @@ function zip(entries) {
     const filename = Buffer.from(name), compressed = deflateRawSync(data, { level: 9 }), crc = crc32(data);
     const header = Buffer.alloc(30); header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4); header.writeUInt16LE(0x800, 6); header.writeUInt16LE(8, 8);
     header.writeUInt16LE(0x5d7e, 12); header.writeUInt32LE(crc, 14); header.writeUInt32LE(compressed.length, 18); header.writeUInt32LE(data.length, 22); header.writeUInt16LE(filename.length, 26);
-    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x800, 8); central.writeUInt16LE(8, 10);
-    central.writeUInt16LE(0x5d7e, 14); central.writeUInt32LE(crc, 16); central.writeUInt32LE(compressed.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(filename.length, 28); central.writeUInt32LE(offset, 42);
+    // Mark the creator as Unix so Apple's unzip respects UTF-8 Chinese filenames.
+    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(0x0314, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x800, 8); central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(0x5d7e, 14); central.writeUInt32LE(crc, 16); central.writeUInt32LE(compressed.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(filename.length, 28); central.writeUInt32LE(0x81a40000, 38); central.writeUInt32LE(offset, 42);
     locals.push(header, filename, compressed); centrals.push(central, filename); offset += header.length + filename.length + compressed.length;
   }
   const directory = Buffer.concat(centrals), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
@@ -41,7 +43,7 @@ for (const [browser, name] of [["chromium", "chrome-edge"], ["firefox", "firefox
   if (manifest.version !== extensionVersion) throw new Error("构建版本与项目不一致，请先重新构建。");
   const entries = await files(path.join(root, "dist", browser));
   entries.push({ name: "INSTALL.md", data: Buffer.from(await fs.readFile(path.join(root, "README.md"))) });
-  for (const file of ["README.md", "CONTRIBUTING.md", "VERSIONING.md", "CHANGELOG.md", "PRIVACY.md", "LICENSE", "docs/TESTING.md", "docs/验收指南.md", "docs/翻译服务调研.md", "docs/词典数据说明.md", "docs/review.png", "docs/learning-details.png", "examples/reading-sample.pdf"]) entries.push({ name: file, data: await fs.readFile(path.join(root, file)) });
+  for (const file of ["README.md", "CONTRIBUTING.md", "VERSIONING.md", "CHANGELOG.md", "PRIVACY.md", "LICENSE", "docs/TESTING.md", "docs/验收指南.md", "docs/翻译服务调研.md", "docs/朗读服务说明.md", "docs/词典数据说明.md", "docs/review.png", "docs/learning-details.png", "examples/reading-sample.pdf", "services/stanza/README.md"]) entries.push({ name: file, data: await fs.readFile(path.join(root, file)) });
   await fs.writeFile(artifact, zip(entries)); console.log(artifact);
 }
 const manifestFix = path.join(releases, `wordtrail-chrome-edge-manifest-fix-${archiveVersion}.zip`);
@@ -53,3 +55,10 @@ console.log(manifestFix);
 const source = await files(root, "", true);
 await fs.writeFile(path.join(releases, `wordtrail-source-${archiveVersion}.zip`), zip(source));
 console.log(path.join(releases, `wordtrail-source-${archiveVersion}.zip`));
+const stanzaFiles = ["README.md", "requirements.txt", "server.py"];
+const companion = [];
+for (const file of stanzaFiles) companion.push({ name: `services/stanza/${file}`, data: await fs.readFile(path.join(root, "services/stanza", file)) });
+companion.push({ name: "README.md", data: await fs.readFile(path.join(root, "services/stanza/README.md")) });
+companion.push({ name: "LICENSE", data: await fs.readFile(path.join(root, "LICENSE")) });
+const companionPath = path.join(releases, `wordtrail-stanza-service-${archiveVersion}.zip`);
+await fs.writeFile(companionPath, zip(companion)); console.log(companionPath);

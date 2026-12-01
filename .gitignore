@@ -3,3 +3,10 @@ dist/
 output/
 releases/
 .DS_Store
+.venv/
+__pycache__/
+stanza_resources/
+.env
+.env.local
+.env.*
+!.env.example

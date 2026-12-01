@@ -1,5 +1,5 @@
 /* Chrome service worker / Firefox background event page share this file. */
-if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/insights.js", "shared/core.js", "shared/dictionary.js");
+if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/insights.js", "shared/core.js", "shared/dictionary.js", "shared/syntax.js", "shared/speech-service.js");
 (function () {
   "use strict";
   const api = globalThis.browser || globalThis.chrome;
@@ -7,6 +7,10 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
   const Dictionary = globalThis.WordTrailDictionary;
   const dictionary = Dictionary?.create({ resourceUrl: path => api.runtime.getURL(path) });
   const LOOKUP_CONFIG = "wordtrail.lookupConfig.v1";
+  const SYNTAX_CONFIG = "wordtrail.syntaxConfig.v1", Syntax = globalThis.WordTrailSyntax;
+  const syntax = Syntax?.create();
+  const SPEECH_CONFIG = "wordtrail.speechConfig.v1", SpeechService = globalThis.WordTrailSpeechService;
+  const speechService = SpeechService?.create();
   let queue = Promise.resolve();
   async function read() {
     const data = await api.storage.local.get(KEY);
@@ -45,17 +49,79 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
     let insights;
     try { insights = await dictionary.lookup(word.text, config); }
     catch (error) { insights = { status: "unavailable", message: error.message, fetchedAt: Date.now() }; }
+    if (syntax) { const hit = syntax.cached(word.text, await syntaxConfig()); if (hit) insights.syntax = hit; }
     return enqueue(() => transact({ type: "APPLY_INSIGHTS", id: word.id, insights }));
+  }
+  async function syntaxConfig() {
+    const saved = await api.storage.local.get(SYNTAX_CONFIG);
+    return { ...(Syntax?.DEFAULT_CONFIG || { provider: "local" }), ...saved[SYNTAX_CONFIG] };
+  }
+  async function speechConfig() {
+    const saved = await api.storage.local.get(SPEECH_CONFIG);
+    return SpeechService.clean(saved[SPEECH_CONFIG], SpeechService.DEFAULT_CONFIG);
+  }
+  async function speechPermission(config) {
+    const origins = SpeechService.originsFor(config);
+    if (origins.length && !await api.permissions.contains({ origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) })) throw new Error("请先在设置中保存朗读服务并授权访问。");
+  }
+  async function checkSyntaxPermission(config) {
+    const origins = Syntax.originsFor(config);
+    if (origins.length && !await api.permissions.contains({ origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) })) throw new Error("尚未获得该语法服务的访问权限，请在设置中重新保存授权。");
+  }
+  async function analyzeSentence(text) {
+    if (!syntax) throw new Error("语法分析未初始化，请重新加载插件。");
+    const config = await syntaxConfig(); await checkSyntaxPermission(config);
+    const result = await syntax.analyze(text, config), key = Core.normalizeTerm(text).key;
+    // Attach only the backend's verified result, including when a capture was
+    // saved while parsing was still in flight. Never accept page-supplied parses.
+    const extra = await enqueue(async () => {
+      const state = await read(), word = state.words.find(w => w.key === key);
+      return word ? transact({ type: "APPLY_INSIGHTS", id: word.id, insights: { kind: "sentence", syntax: result, fetchedAt: result.fetchedAt } }) : {};
+    });
+    return { syntax: result, ...(extra.word ? { word: extra.word } : {}) };
   }
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== api.runtime.id || !message || message.channel !== "wordtrail") return false;
-    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP", "ENRICH_WORD", "GET_LOOKUP_CONFIG", "SET_LOOKUP_CONFIG"];
+    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP", "ENRICH_WORD", "GET_LOOKUP_CONFIG", "SET_LOOKUP_CONFIG", "GET_SYNTAX_CONFIG", "SET_SYNTAX_CONFIG", "TEST_SYNTAX_CONNECTION", "ANALYZE_WORD", "GET_SPEECH_CONFIG", "SET_SPEECH_CONFIG"];
     const extensionPage = sender.url?.startsWith(api.runtime.getURL("")) && !sender.tab?.url?.startsWith("http");
     if (privileged.includes(message.type) && !extensionPage) {
       sendResponse({ ok: false, error: "请在拾词单词本中完成此操作。" }); return false;
     }
     const job = (async () => {
       if (message.type === "APPLY_INSIGHTS") throw new Error("词典数据只能由插件后台更新。");
+      if (message.type === "GET_SPEECH_CONFIG" || message.type === "GET_SPEECH_STATUS") return SpeechService.publicConfig(await speechConfig());
+      if (message.type === "SET_SPEECH_CONFIG") return enqueue(async () => {
+        const config = SpeechService.clean(message.config, await speechConfig());
+        if (config.provider === "azure" && !config.key) throw new Error("请填写 Azure Speech 密钥。");
+        await speechPermission(config); await api.storage.local.set({ [SPEECH_CONFIG]: config }); speechService.clearCache();
+        return SpeechService.publicConfig(config);
+      });
+      if (message.type === "SYNTHESIZE_SPEECH") {
+        if (sender.url?.split(/[?#]/)[0] === api.runtime.getURL("speech-player.html")) throw new Error("请通过拾词的朗读按钮生成语音。");
+        const config = await speechConfig(); await speechPermission(config);
+        return speechService.synthesize(Core.normalizeTerm(message.text).text, config);
+      }
+      if (message.type === "GET_SYNTAX_CONFIG") return Syntax.publicConfig(await syntaxConfig());
+      if (message.type === "GET_SYNTAX_STATUS") { const config = await syntaxConfig(); return { provider: config.provider, name: Syntax.NAMES[config.provider] }; }
+      if (message.type === "SET_SYNTAX_CONFIG") return enqueue(async () => {
+        const previous = await syntaxConfig(), input = message.config || {};
+        const config = { provider: ["textrazor", "stanza"].includes(input.provider) ? input.provider : "local",
+          key: input.clearKey ? "" : String(input.key || previous.key || "").trim().slice(0,512),
+          stanzaUrl: Syntax.endpoint(input.stanzaUrl || previous.stanzaUrl),
+          stanzaToken: input.clearToken ? "" : String(input.stanzaToken || previous.stanzaToken || "").trim().slice(0,512) };
+        if (config.provider === "textrazor" && !config.key) throw new Error("请先填写 TextRazor API Key；可在官网申请免费账户。");
+        await checkSyntaxPermission(config);
+        await api.storage.local.set({ [SYNTAX_CONFIG]: config }); syntax.clearCache();
+        return Syntax.publicConfig(config);
+      });
+      if (message.type === "TEST_SYNTAX_CONNECTION") {
+        const config = await syntaxConfig(); await checkSyntaxPermission(config); return syntax.health(config);
+      }
+      if (message.type === "ANALYZE_SENTENCE") return analyzeSentence(Core.normalizeTerm(message.text).text);
+      if (message.type === "ANALYZE_WORD") {
+        const state = await enqueue(read), word = state.words.find(w => w.id === message.id);
+        if (!word) throw new Error("这个句子已被删除。"); return analyzeSentence(word.text);
+      }
       if (message.type === "LOOKUP_TERM") {
         if (!dictionary) throw new Error("词典未初始化，请重新加载插件。");
         return dictionary.lookup(Core.normalizeTerm(message.text).text, await lookupConfig());
