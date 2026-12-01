@@ -5,7 +5,7 @@
   const DAY = 86400000;
   const DEFAULT_SETTINGS = Object.freeze({
     schedule: [1, 2, 4, 7, 15, 30], maintenanceDays: 30,
-    selectionEnabled: true, reminderEnabled: false, reminderHour: 9
+    selectionEnabled: true, hoverMode: "alt", reminderEnabled: false, reminderHour: 9
   });
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const trim = (value, max = 1000) => String(value ?? "").trim().slice(0, max);
@@ -51,7 +51,8 @@
       throw new Error("长期巩固间隔或提醒时间无效。");
     }
     return { schedule: [...s.schedule], maintenanceDays: s.maintenanceDays,
-      selectionEnabled: !!s.selectionEnabled, reminderEnabled: !!s.reminderEnabled, reminderHour: s.reminderHour };
+      selectionEnabled: !!s.selectionEnabled, hoverMode: ["off", "alt", "auto"].includes(s.hoverMode) ? s.hoverMode : "alt",
+      reminderEnabled: !!s.reminderEnabled, reminderHour: s.reminderHour };
   }
   function emptyState() { return { schemaVersion: 1, revision: 0, settings: copy(DEFAULT_SETTINGS), words: [] }; }
   function addDays(time, days) { const d = new Date(time); d.setDate(d.getDate() + days); return d.getTime(); }

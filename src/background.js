@@ -93,7 +93,7 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
       return enqueue(async () => {
         if (message.type === "GET_STATE") {
           const state = await read();
-          return extensionPage ? state : { settings: { selectionEnabled: state.settings.selectionEnabled } };
+          return extensionPage ? state : { settings: { selectionEnabled: state.settings.selectionEnabled, hoverMode: state.settings.hoverMode || "alt" } };
         }
         if (message.type === "OPEN_APP") { await open(`app.html#${["review", "library", "settings"].includes(message.view) ? message.view : "review"}`); return {}; }
         if (message.type === "OPEN_PDF") { await open("pdf.html"); return {}; }

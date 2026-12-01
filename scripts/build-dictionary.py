@@ -106,7 +106,7 @@ def generate(csv_path, wordnet_path, ecdict_license):
         codes = re.findall(r"(?:^|\n)([a-z]{1,4})[. ]", translation + "\n" + definition)
         pos = list(dict.fromkeys(codes))[:8]
         entry = [translation, row.get("phonetic", "")[:150], pos, row.get("exchange", ""), definition,
-                 phrase_index.get(word, []), sorted(examples.get(word, []), key=lambda x: (not bool(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", x.lower())), len(x)))[:3]]
+                 phrase_index.get(word, []), sorted(examples.get(word, []), key=lambda x: (not bool(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", x.lower())), len(x)))[:3], row.get("tag", "").split()]
         shards[word[0]]["entries"][word] = entry
         for item in row.get("exchange", "").split("/"):
             if ":" not in item:
@@ -128,6 +128,7 @@ def generate(csv_path, wordnet_path, ecdict_license):
                 "wordnet": {"package": "wordnet-db@3.1.14", "url": "https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz", "tarSha256": digest(wordnet_path)},
                 "entries": len(selected), "aliases": len(aliases), "withExamples": sum(bool(examples[w]) for w in selected),
                 "withPhrases": sum(bool(phrase_index[w]) for w in selected)}
+    metadata["tagCounts"] = dict(collections.Counter(tag for row in selected.values() for tag in row.get("tag", "").split()))
     (dest / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(metadata, ensure_ascii=False, indent=2))
 

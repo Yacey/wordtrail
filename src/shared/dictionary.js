@@ -34,12 +34,12 @@
         if (rootData.entries[rootForm]) { entry = rootData.entries[rootForm]; lemma = rootForm; }
       }
       if (!entry) return Insights.clean({ lemma: key, status: "unavailable", message: "本地词典未收录；可在设置中开启在线补充释义。", fetchedAt: now() });
-      // Compact dictionary entry: translation, phonetic, POS, exchange, English definitions, phrases, examples.
-      const [meaning, phonetic, pos, exchange, definitions, phrases, examples] = entry;
+      // Compact dictionary entry: translation, phonetic, POS, exchange, English definitions, phrases, examples, exam tags.
+      const [meaning, phonetic, pos, exchange, definitions, phrases, examples, tags] = entry;
       const forms = String(exchange || "").split("/").map(item => item.split(":"))
         .filter(([type, word]) => FORM_LABELS[type] && word).map(([type, word]) => ({ label: FORM_LABELS[type], text: word }));
       const definitionLines = String(definitions || "").split("\n").filter(Boolean).slice(0, 6);
-      const result = Insights.clean({ lemma, phonetic: original?.[1] || phonetic, meaning, forms,
+      const result = Insights.clean({ lemma, phonetic: original?.[1] || phonetic, meaning, forms, tags: [...(tags || []), ...(original?.[7] || [])],
         meanings: (pos || []).map(partOfSpeech => ({ partOfSpeech, meaning: "", definition: definitionLines.find(s => s.toLowerCase().startsWith(partOfSpeech + ".")) || "" })),
         phrases: (phrases || []).map(([text, meaning]) => ({ text, meaning })),
         examples: (examples || []).map(text => ({ text, source: WORDNET.name, url: WORDNET.url, license: WORDNET.license, licenseUrl: WORDNET.licenseUrl })),
