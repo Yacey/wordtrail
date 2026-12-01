@@ -1,0 +1,29 @@
+{
+  "ecdict": {
+    "package": "ecdict@0.0.4",
+    "url": "https://registry.npmjs.org/ecdict/-/ecdict-0.0.4.tgz",
+    "csvSha256": "d0ce61e560b50d9905d20de3173aa3ca80950ce235bedd21c53e025cf9f38cb0"
+  },
+  "wordnet": {
+    "package": "wordnet-db@3.1.14",
+    "url": "https://registry.npmjs.org/wordnet-db/-/wordnet-db-3.1.14.tgz",
+    "tarSha256": "9b93831ae01771d02f360c1ebf3fe415ed2426a31f2201cb0943025c7403e79a"
+  },
+  "selection": "all-readable-translated-entries-case-insensitive",
+  "sourceRows": 770611,
+  "shardPrefixLength": 2,
+  "entries": 759475,
+  "aliases": 250,
+  "withExamples": 21358,
+  "withPhrases": 9370,
+  "tagCounts": {
+    "zk": 1601,
+    "gk": 3674,
+    "cet4": 3846,
+    "cet6": 5406,
+    "ky": 4801,
+    "toefl": 6974,
+    "gre": 7504,
+    "ielts": 5040
+  }
+}

@@ -1,9 +1,12 @@
 /* Chrome service worker / Firefox background event page share this file. */
-if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/core.js");
+if (!globalThis.WordTrail && typeof importScripts === "function") importScripts("shared/insights.js", "shared/core.js", "shared/dictionary.js");
 (function () {
   "use strict";
   const api = globalThis.browser || globalThis.chrome;
   const Core = globalThis.WordTrail, KEY = "wordtrail.data.v1";
+  const Dictionary = globalThis.WordTrailDictionary;
+  const dictionary = Dictionary?.create({ resourceUrl: path => api.runtime.getURL(path) });
+  const LOOKUP_CONFIG = "wordtrail.lookupConfig.v1";
   let queue = Promise.resolve();
   async function read() {
     const data = await api.storage.local.get(KEY);
@@ -26,22 +29,77 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
   function enqueue(operation) {
     const pending = queue.then(operation); queue = pending.catch(() => {}); return pending;
   }
+  async function lookupConfig() {
+    const saved = await api.storage.local.get(LOOKUP_CONFIG);
+    const config = { ...Dictionary.DEFAULT_CONFIG, ...saved[LOOKUP_CONFIG] };
+    if (config.onlineEnabled) {
+      const origins = Dictionary.originsFor(config.provider);
+      const request = { origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) };
+      if (!await api.permissions.contains(request)) config.onlineEnabled = false;
+    }
+    return config;
+  }
+  async function enrich(word) {
+    if (!dictionary) return { word };
+    const config = await lookupConfig();
+    let insights;
+    try { insights = await dictionary.lookup(word.text, config); }
+    catch (error) { insights = { status: "unavailable", message: error.message, fetchedAt: Date.now() }; }
+    return enqueue(() => transact({ type: "APPLY_INSIGHTS", id: word.id, insights }));
+  }
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== api.runtime.id || !message || message.channel !== "wordtrail") return false;
-    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP"];
+    const privileged = ["UPDATE_WORD", "DELETE_WORD", "REVIEW_WORD", "UPDATE_SETTINGS", "IMPORT_BACKUP", "ENRICH_WORD", "GET_LOOKUP_CONFIG", "SET_LOOKUP_CONFIG"];
     const extensionPage = sender.url?.startsWith(api.runtime.getURL("")) && !sender.tab?.url?.startsWith("http");
     if (privileged.includes(message.type) && !extensionPage) {
       sendResponse({ ok: false, error: "请在拾词单词本中完成此操作。" }); return false;
     }
-    const job = enqueue(async () => {
-      if (message.type === "GET_STATE") {
-        const state = await read();
-        return extensionPage ? state : { settings: { selectionEnabled: state.settings.selectionEnabled } };
+    const job = (async () => {
+      if (message.type === "APPLY_INSIGHTS") throw new Error("词典数据只能由插件后台更新。");
+      if (message.type === "LOOKUP_TERM") {
+        if (!dictionary) throw new Error("词典未初始化，请重新加载插件。");
+        return dictionary.lookup(Core.normalizeTerm(message.text).text, await lookupConfig());
       }
-      if (message.type === "OPEN_APP") { await open(`app.html#${["review", "library", "settings"].includes(message.view) ? message.view : "review"}`); return {}; }
-      if (message.type === "OPEN_PDF") { await open("pdf.html"); return {}; }
-      return transact(message);
-    });
+      if (message.type === "GET_LOOKUP_CONFIG") {
+        const config = await lookupConfig();
+        return { onlineEnabled: config.onlineEnabled, provider: config.provider, region: config.region, keyConfigured: !!config.key };
+      }
+      if (message.type === "SET_LOOKUP_CONFIG") return enqueue(async () => {
+        const previous = (await api.storage.local.get(LOOKUP_CONFIG))[LOOKUP_CONFIG] || Dictionary.DEFAULT_CONFIG;
+        const input = message.config || {};
+        const config = { onlineEnabled: !!input.onlineEnabled, provider: ["microsoft", "mymemory", "google"].includes(input.provider) ? input.provider : "edge",
+          region: String(input.region || "").trim().slice(0, 80).toLowerCase(),
+          key: input.clearKey ? "" : String(input.key || previous.key || "").trim().slice(0, 512) };
+        if (config.region && !/^[a-z0-9-]+$/.test(config.region)) throw new Error("区域格式无效，例如 eastasia 或 eastus。");
+        if (config.onlineEnabled && config.provider === "microsoft" && !config.key) throw new Error("请填写微软翻译密钥。");
+        if (config.onlineEnabled) {
+          const origins = Dictionary.originsFor(config.provider);
+          const request = { origins, ...(api.runtime.getBrowserInfo ? { data_collection: ["websiteContent"] } : {}) };
+          if (!await api.permissions.contains(request)) throw new Error("尚未获得在线词典访问权限，请重新开启在线补充。");
+        }
+        await api.storage.local.set({ [LOOKUP_CONFIG]: config }); dictionary.clearCache();
+        return { onlineEnabled: config.onlineEnabled, provider: config.provider, region: config.region, keyConfigured: !!config.key };
+      });
+      if (message.type === "SAVE_WORD") {
+        const saved = await enqueue(() => transact(message));
+        const extra = await enrich(saved.word);
+        return { ...saved, ...(extra.word ? { word: extra.word } : {}) };
+      }
+      if (message.type === "ENRICH_WORD") {
+        const state = await enqueue(read), word = state.words.find(w => w.id === message.id);
+        if (!word) throw new Error("这个单词已被移除。");
+        return enrich(word);
+      }
+      return enqueue(async () => {
+        if (message.type === "GET_STATE") {
+          const state = await read();
+          return extensionPage ? state : { settings: { selectionEnabled: state.settings.selectionEnabled, hoverMode: state.settings.hoverMode || "alt" } };
+        }
+        if (message.type === "OPEN_APP") { await open(`app.html#${["review", "library", "settings"].includes(message.view) ? message.view : "review"}`); return {}; }
+        if (message.type === "OPEN_PDF") { await open("pdf.html"); return {}; }
+        return transact(message);
+      });
+    })();
     job.then(data => sendResponse({ ok: true, data }), err => sendResponse({ ok: false, error: err.message || "操作失败，请重试。" }));
     return true;
   });
@@ -65,6 +123,7 @@ if (!globalThis.WordTrail && typeof importScripts === "function") importScripts(
       } catch { /* Protected PDF/browser pages may not have a content script. */ }
       return transact({ type: "SAVE_WORD", text: info.selectionText, source });
     })
+      .then(result => enrich(result.word))
       .catch(() => open(`app.html?captureError=1#library`));
   });
   api.alarms.onAlarm.addListener(alarm => {

@@ -2,8 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { deflateSync } from "node:zlib";
+import { versions } from "./version.mjs";
 const root = path.resolve(import.meta.dirname, ".."), require = createRequire(import.meta.url);
 const project = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+const { extensionVersion } = versions(project);
 let packageRoot;
 try { packageRoot = path.dirname(require.resolve("pdfjs-dist/package.json")); }
 catch { packageRoot = process.env.WORDTRAIL_PDFJS_DIR; }
@@ -11,14 +13,14 @@ if (!packageRoot) throw new Error("请先 npm install，或提供 WORDTRAIL_PDFJ
 const pkg = JSON.parse(await fs.readFile(path.join(packageRoot, "package.json"), "utf8"));
 if (pkg.version !== "5.6.205") throw new Error(`PDF.js 版本应为 5.6.205，实际为 ${pkg.version}`);
 const manifest = {
-  manifest_version: 3, name: "拾词 · WordTrail", short_name: "拾词", version: project.version,
+  manifest_version: 3, name: "拾词 · WordTrail", short_name: "拾词", version: extensionVersion,
   description: "在网页和 PDF 中划词收藏，保存出处与所在整句，用间隔复习把遇见的词留在记忆里。",
   permissions: ["storage", "contextMenus", "alarms", "activeTab"], optional_permissions: ["notifications"],
   optional_host_permissions: ["http://*/*", "https://*/*"],
   action: { default_popup: "popup.html", default_title: "拾词 · 今天也记住一点", default_icon: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" } },
   icons: { 16: "icons/icon16.png", 32: "icons/icon32.png", 48: "icons/icon48.png", 128: "icons/icon128.png" },
   options_ui: { page: "app.html#settings", open_in_tab: true },
-  content_scripts: [{ matches: ["http://*/*", "https://*/*", "file:///*"], js: ["shared/capture.js", "content.js"], run_at: "document_idle", all_frames: true }],
+  content_scripts: [{ matches: ["http://*/*", "https://*/*", "file:///*"], js: ["shared/insights.js", "shared/core.js", "shared/speech.js", "shared/capture.js", "content.js"], run_at: "document_idle", all_frames: true }],
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'" }
 };
 function crc32(buffer) { let crc = 0xffffffff; for (const byte of buffer) { crc ^= byte; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); } return (crc ^ 0xffffffff) >>> 0; }
@@ -60,8 +62,8 @@ for (const browser of ["chromium", "firefox"]) {
   config.name += browser === "chromium" ? "（Chrome / Edge 版）" : "（Firefox 版）";
   if (browser === "chromium") { config.background = { service_worker: "background.js" }; config.minimum_chrome_version = "130"; }
   else {
-    config.background = { scripts: ["shared/core.js", "background.js"] };
-    config.browser_specific_settings = { gecko: { id: "wordtrail@yacey.local", strict_min_version: "142.0", data_collection_permissions: { required: ["none"] } } };
+    config.background = { scripts: ["shared/insights.js", "shared/core.js", "shared/dictionary.js", "background.js"] };
+    config.browser_specific_settings = { gecko: { id: "wordtrail@yacey.local", strict_min_version: "142.0", data_collection_permissions: { required: ["none"], optional: ["websiteContent"] } } };
   }
   await fs.writeFile(path.join(dest, "manifest.json"), JSON.stringify(config, null, 2) + "\n");
   console.log(`Built ${browser}: ${dest}`);

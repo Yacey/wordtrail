@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ ! -f node_modules/@commitlint/cli/cli.js ]; then
+  echo '提交检查不可用：请先运行 npm ci --ignore-scripts，再重新提交。' >&2
+  exit 1
+fi
+exec node node_modules/@commitlint/cli/cli.js --edit "$1"

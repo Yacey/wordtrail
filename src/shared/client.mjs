@@ -1,4 +1,6 @@
+import "./insights.js";
 import "./core.js";
+import "./speech.js";
 import { createSender } from "./connection.mjs";
 export const Core = globalThis.WordTrail;
 export const api = globalThis.browser || globalThis.chrome;
@@ -15,10 +17,7 @@ export function dueLabel(time) {
   return dateLabel(time, false);
 }
 export function speak(text) {
-  if (!("speechSynthesis" in globalThis)) return false;
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 0.85;
-  const voice = speechSynthesis.getVoices().find(v => v.lang === "en-US"); if (voice) u.voice = voice;
-  speechSynthesis.speak(u); return true;
+  return globalThis.WordTrailSpeech.speak(text);
 }
 export function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
