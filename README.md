@@ -1,14 +1,14 @@
 # 拾词 · WordTrail
 
-## 当前分支的用途
+## 当前版本与分支用途
 
-`feature/sentence-translation-and-capture-ux` 基于已合入前序功能的 `dev`，本轮改进阅读和单词本体验：扩大离线词典并修复 `Chinese` 等大写词漏收；将收藏按钮移到浮窗顶部；支持长句翻译和简要句子分析；在音标旁加入朗读；在单词本列表直接展示收藏原句；增加首页导入 / 导出与分享词本入口。功能和 Chrome / Edge 验证已完成，提供 1.1.1.2 预览包，待 PR 评审后合回 `dev`。
+本页描述 `main` 的正式版本 **v1.1.1（扩展构建 1.1.1.3）**。`release/1.1.1` 用于将 `dev` 中已验收的词库扩展、划句翻译、朗读和单词本分享集成到稳定分支；后续专业语法解析在独立 feature 分支开发。
 
 在网页或 PDF 里遇见不懂的英语单词，选中它，留下出处和所在整句，再用间隔复习巩固记忆。
 
 第一版采用本地存储，无账号、无后端服务。Chrome / Edge 共用 Chromium 安装包（130+），Firefox 使用独立安装包（142+）。尚未上架浏览器扩展商店。
 
-当前功能分支预览构建为 **1.1.1.2**：自动英汉释义、词性/词形/例句/词组、可选微软与谷歌免密钥翻译，以及 Alt / Option 悬停取词、四家官方词典入口和考试参考标签。扩展版本采用 `主.次.修订.构建`，细小开发调整按第四段递增，例如 `1.1.1.2`。正式已发布版本仍为 1.0.1，编号不代表已经正式发布，流程见 [版本管理](VERSIONING.md)与 [变更记录](CHANGELOG.md)。
+当前正式构建为 **1.1.1.3**：自动英汉释义、词性/词形/例句/词组、可选微软与谷歌免密钥翻译，以及 Alt / Option 悬停取词、四家官方词典入口和考试参考标签。扩展版本采用 `主.次.修订.构建`，细小开发调整按第四段递增；本次完整发布说明见 [Release v1.1.1](https://github.com/Yacey/wordtrail/releases/tag/v1.1.1)，流程见 [版本管理](VERSIONING.md)与 [变更记录](CHANGELOG.md)。
 
 ![今日复习](docs/review.png)
 
@@ -22,7 +22,7 @@
 - JSON 完整备份及合并导入、CSV 词表导出；CSV 每个来源独占一行。
 - PDF.js 完整随包提供，不依赖 CDN，可在离线状态打开本地 PDF。
 
-## 当前开发功能
+## 本版功能
 
 - 划词浮窗直接显示释义、词性和词形，不需要手动输入中文；收藏时自动保存学习线索。单词详情及复习答案还可显示例句、相关词组、英语定义和近义线索。
 - 收藏按钮紧邻浮窗顶部的单词，详情滚动时保持可用；音标旁可点击朗读，句子也可朗读。语音由浏览器系统提供。
@@ -45,11 +45,11 @@ PDF 继续使用插件内阅读器。**单词本不自动同步，卸载前请�
 
 ## 安装试用
 
-先下载并解压对应的安装 ZIP。**代码仓库的源码 ZIP 需要先构建；安装包里的文件夹已构建完成。** 下列 1.0.1 为正式已发布安装包；当前功能预览使用 `wordtrail-chrome-edge-1.1.1.2-preview.zip`（Firefox 对应独立包），核查步骤见 [验收指南](docs/验收指南.md)。预览文件名不代表新的正式版本。
+先下载并解压对应的安装 ZIP。**代码仓库的源码 ZIP 需要先构建；安装包里的文件夹已构建完成。** 请从 [Release v1.1.1](https://github.com/Yacey/wordtrail/releases/tag/v1.1.1) 下载 `wordtrail-chrome-edge-1.1.1.3.zip` 或 Firefox 独立包，核查步骤见 [验收指南](docs/验收指南.md)。
 
 ### Chrome / Edge
 
-1. 解压 `wordtrail-chrome-edge-1.0.1.zip`，保留整个文件夹。Edge 必须使用这个包。
+1. 解压 `wordtrail-chrome-edge-1.1.1.3.zip`，保留整个文件夹。Edge 必须使用这个包。
 2. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。
 3. 打开「开发者模式」，点击「加载已解压的扩展程序」。
 4. 选择解压后包含 `manifest.json` 的文件夹，将「拾词」固定到工具栏。
@@ -59,7 +59,7 @@ PDF 继续使用插件内阅读器。**单词本不自动同步，卸载前请�
 
 ### Firefox
 
-1. 解压 `wordtrail-firefox-1.0.1.zip`。此包不适用于 Edge / Chrome。
+1. 解压 `wordtrail-firefox-1.1.1.3.zip`。此包不适用于 Edge / Chrome。
 2. 打开 `about:debugging#/runtime/this-firefox`。
 3. 点击「临时载入附加组件」，选择解压文件夹内的 `manifest.json`。
 
@@ -147,7 +147,7 @@ npm run check
 
 输出目录：`dist/chromium`、`dist/firefox`。打包时对目录**内部文件**制作 ZIP，使 `manifest.json` 位于 ZIP 根目录。
 
-生成本次预览包：`npm run package -- --label preview`。三段项目版本与 `wordtrail.buildNumber` 共同生成四段扩展版本，打包前需重新构建。浏览器悬停流程验证入口：`npm run test:hover`，可用 `WORDTRAIL_BROWSER_EXECUTABLE` 指定 Chrome / Edge。
+生成正式包：`npm run package`；开发预览可加 `-- --label preview`。三段项目版本与 `wordtrail.buildNumber` 共同生成四段扩展版本，打包前需重新构建。浏览器悬停流程验证入口：`npm run test:hover`，可用 `WORDTRAIL_BROWSER_EXECUTABLE` 指定 Chrome / Edge。
 
 新版整句、朗读和词本分享验证：`npm run test:reading`。在线部分使用控制响应，测试语音 API 调用而非声音实听，具体范围见测试记录。
 
